@@ -9,6 +9,7 @@ import type { Call, Compare, PromptView } from '../shared/types';
 import { checkCall, isObject, siteOrigin } from '../shared/validate';
 import { api, now } from './api';
 import { allow, canRemember, isAllowed, isSecure } from './grants';
+import { openAt, remember } from './place';
 import { nameOf, readLatest } from './relays';
 import { read } from './store';
 import { isLocked, onLock, touch, withSecret } from './vault';
@@ -113,18 +114,22 @@ const refresh = async (): Promise<void> => {
 	if (!next.request) closeWindow();
 };
 
-const closeWindow = (): void => {
+const closeWindow = async (): Promise<void> => {
 	const id = windowId;
 	windowId = null;
-	if (id != null) api.windows.remove(id).catch(() => undefined);
+	if (id == null) return;
+	// Firefox doesn't tell when a window moves, so its place is also read here.
+	await api.windows.get(id).then(remember).catch(() => undefined);
+	await api.windows.remove(id).catch(() => undefined);
 };
+
+const windowMoved = (moved: chrome.windows.Window): void => { if (moved.id != undefined && moved.id == windowId) remember(moved); };
 
 const openWindow = async (): Promise<void> => {
 	if (opening || windowId != null) return;
 	opening = true;
 	try {
-		const created = await api.windows.create({ url: api.runtime.getURL('prompt.html'), type: 'popup', width: 400, height: 660, focused: true });
-		windowId = created?.id ?? null;
+		windowId = await openAt(api.runtime.getURL('prompt.html'));
 	} catch {
 		for (const item of [...queue]) settle(item, i => i.reject(new Error('The signing window could not be opened')));
 	} finally { opening = false; }
@@ -241,4 +246,4 @@ const dropKey = async (pubkey: unknown): Promise<void> => {
 
 onLock.add(() => { refresh(); });
 
-export { dropKey, pagePort, promptPort, refresh, windowClosed };
+export { dropKey, pagePort, promptPort, refresh, windowClosed, windowMoved };

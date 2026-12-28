@@ -1,7 +1,7 @@
 import { isOwnPage } from '../shared/validate';
 import { api } from './api';
 import { internal } from './internal';
-import { pagePort, promptPort, windowClosed } from './requests';
+import { pagePort, promptPort, windowClosed, windowMoved } from './requests';
 import { ALARM, isLocked, lock, onLock, session } from './vault';
 
 const ownPage = (sender?: chrome.runtime.MessageSender): boolean => isOwnPage(sender, api.runtime.id, api.runtime.getURL(''));
@@ -31,5 +31,8 @@ api.windows.onRemoved.addListener(async id => {
 	windowClosed(id);
 	if (!(await api.windows.getAll()).length && !await isLocked()) await lock();
 });
+
+// Not in Firefox.
+api.windows.onBoundsChanged?.addListener(windowMoved);
 
 onLock.add(() => { api.runtime.sendMessage({ event: 'locked' }).catch(() => undefined); });

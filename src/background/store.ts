@@ -1,15 +1,15 @@
 /** What is kept on disk. Keys are only here encrypted. */
 import { isRelayUrl, normUrl } from '../shared/lists';
-import type { Grant, Settings, StoredKey } from '../shared/types';
+import type { Grant, Place, Settings, StoredKey } from '../shared/types';
 import { api } from './api';
 
-interface Stored { keys: StoredKey[]; active: string; grants: Grant[]; settings: Settings }
+interface Stored { keys: StoredKey[]; active: string; grants: Grant[]; settings: Settings; place: Place | null }
 
 const LOCK_MINUTES = [5, 15, 30, 60, 240];
 // Only where to start looking. Editable in the settings.
 const FIRST_RELAYS = ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol', 'wss://purplepag.es'];
 
-const EMPTY: Stored = { keys: [], active: '', grants: [], settings: { lockMinutes: 15, relays: FIRST_RELAYS } };
+const EMPTY: Stored = { keys: [], active: '', grants: [], settings: { lockMinutes: 15, relays: FIRST_RELAYS }, place: null };
 
 const read = async <K extends keyof Stored>(name: K): Promise<Stored[K]> => (await api.storage.local.get(name))[name] as Stored[K] ?? EMPTY[name];
 

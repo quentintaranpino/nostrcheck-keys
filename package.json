@@ -1,0 +1,26 @@
+{
+	"name": "nostrcheck-keys",
+	"version": "0.1.0",
+	"description": "Nostr keys and identity, a browser extension that signs with keys kept on your device.",
+	"private": true,
+	"type": "module",
+	"license": "MIT",
+	"scripts": {
+		"build": "node scripts/build.mjs",
+		"check": "tsc",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"nostr-tools": "2.23.3",
+		"preact": "11.2.0"
+	},
+	"devDependencies": {
+		"@types/chrome": "0.3.10",
+		"esbuild": "0.28.2",
+		"typescript": "5.9.3",
+		"vitest": "0.34.6"
+	},
+	"engines": {
+		"node": ">=20"
+	}
+}

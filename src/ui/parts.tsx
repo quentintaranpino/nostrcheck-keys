@@ -31,7 +31,13 @@ const Problem = ({ text }: { text: string }) => <div role="alert">{text && <div 
 
 const Top = ({ title, children }: { title: string; children?: ComponentChildren }) => <header class="top"><span class="mark" aria-hidden="true" /><b>{title}</b><div class="who">{children}</div></header>;
 
-const Avatar = ({ name, small }: { name: string; small?: boolean }) => <span class={small ? 'av sm' : 'av'} aria-hidden="true">{[...name.trim()][0]?.toUpperCase() || '?'}</span>;
+/** The picture, or the first letter while there is none or if it doesn't load. */
+const Avatar = ({ name, picture, small }: { name: string; picture?: string; small?: boolean }) => {
+	const [failed, setFailed] = useState('');
+	return <span class={small ? 'av sm' : 'av'} aria-hidden="true">
+		{picture && picture != failed ? <img src={picture} alt="" referrerpolicy="no-referrer" onError={() => setFailed(picture)} /> : [...name.trim()][0]?.toUpperCase() || '?'}
+	</span>;
+};
 
 interface FieldProps { label: string; value: string; onInput: (value: string) => void; secret?: boolean; fresh?: boolean; mono?: boolean; focus?: boolean; placeholder?: string; hint?: string; action?: ComponentChildren }
 

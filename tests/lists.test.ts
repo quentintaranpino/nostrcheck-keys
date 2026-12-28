@@ -2,7 +2,7 @@ import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure
 import { describe, expect, test } from 'vitest';
 import { isSure, pickNewest } from '../src/background/relays';
 import { compareEvents, isSame } from '../src/shared/diff';
-import { isPublic, nextInbox, nextRelayList, nextServers, readRelays, readServers, typedUrl } from '../src/shared/lists';
+import { isPublic, nextInbox, nextRelayList, nextServers, readProfile, readRelays, readServers, typedUrl } from '../src/shared/lists';
 import type { NostrEvent } from '../src/shared/types';
 
 const event = (kind: number, tags: string[][], content = ''): NostrEvent => ({ id: '', pubkey: '', sig: '', created_at: 1, kind, tags, content });
@@ -84,4 +84,10 @@ describe('the current copy', () => {
 		expect(isSure([10063], none, usual, ['x', 'y'], ['a', 'b', 'c'])).toBe(false);
 		expect(isSure([10063], none, usual, ['x', 'y'], ['a', 'b', 'c', 'x'])).toBe(true);
 	});
+});
+
+test('the picture of a profile only from a public https address', () => {
+	const picture = (url: unknown): string => readProfile({ content: JSON.stringify({ picture: url }) } as NostrEvent).picture;
+	expect(picture('https://files.example.com/a.png')).toBe('https://files.example.com/a.png');
+	for (const url of ['http://files.example.com/a.png', 'https://localhost/a.png', 'https://192.168.1.1/a.png', 'data:image/png;base64,AA', 'javascript:1', 'a.png', 5, null]) expect(picture(url)).toBe('');
 });

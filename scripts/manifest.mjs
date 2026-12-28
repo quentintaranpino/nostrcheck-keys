@@ -13,7 +13,7 @@ const manifest = (target, version) => ({
 		{ matches: ['http://*/*', 'https://*/*'], js: ['provider.js'], run_at: 'document_start', all_frames: false, world: 'MAIN' },
 	],
 	content_security_policy: {
-		extension_pages: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https: wss: ws://localhost:* ws://127.0.0.1:*; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'",
+		extension_pages: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https:; connect-src https: wss: ws://localhost:* ws://127.0.0.1:*; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'",
 	},
 	...(target == 'firefox'
 		? { browser_specific_settings: { gecko: { id: 'keys@nostrcheck-keys', strict_min_version: '128.0', data_collection_permissions: { required: ['none'] } } } }

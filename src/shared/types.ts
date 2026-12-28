@@ -12,6 +12,9 @@ interface StoredKey { pubkey: string; name: string; ncryptsec: string; backedUp:
 type KeyInfo = Omit<StoredKey, 'ncryptsec'>;
 interface Settings { lockMinutes: number; relays: string[] }
 
+/** Where the signing window was left. */
+interface Place { left: number; top: number; width: number; height: number }
+
 /** One thing a site may do without asking, until `expires` (seconds). */
 interface Grant { origin: string; pubkey: string; what: string; expires: number }
 
@@ -29,7 +32,7 @@ interface PromptView { locked: boolean; waiting: number; request: PromptRequest 
 
 interface RelayEntry { url: string; read: boolean; write: boolean; inbox: boolean }
 interface Lists { sure: boolean; answered: number; asked: number; relays: RelayEntry[]; servers: string[]; versions: Record<number, string> }
-interface Identity extends Lists { name: string; address: string; ownAsked: number; ownAnswered: number }
+interface Identity extends Lists { name: string; address: string; picture: string; ownAsked: number; ownAnswered: number }
 type AddressState = 'yes' | 'no' | 'unknown';
 
 interface AppState { locked: boolean; keys: KeyInfo[]; active: string; settings: Settings }
@@ -37,4 +40,4 @@ interface ReviewPart { kind: number; first: boolean; diff: Diff }
 interface Review { token: string; parts: ReviewPart[]; answered: number; asked: number }
 interface Published { kind: number; accepted: number; asked: number }
 
-export type { AddressState, AppState, Call, Compare, Diff, DiffItem, Grant, Identity, KeyInfo, Lists, NostrEvent, PromptRequest, PromptView, Published, RelayEntry, Review, ReviewPart, Settings, StoredKey, Template };
+export type { AddressState, AppState, Call, Compare, Diff, DiffItem, Grant, Identity, KeyInfo, Lists, NostrEvent, Place, PromptRequest, PromptView, Published, RelayEntry, Review, ReviewPart, Settings, StoredKey, Template };

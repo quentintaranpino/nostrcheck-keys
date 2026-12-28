@@ -7,8 +7,8 @@ Nostr keys and identity, in your browser. This extension keeps your Nostr keys e
 ## What it does
 
 - Signs for any site that uses NIP-07, with NIP-44 and NIP-04 encryption.
-- Keeps several keys. Create them, import an nsec or an ncryptsec, and save protected copies.
-- Asks before it signs, in its own window, and says in plain words what the site wants.
+- Keeps several keys. Create them, import an nsec, a key in hex or an ncryptsec, and save protected copies.
+- Asks before it signs, in a small window that stays where you leave it, and says in plain words what the site wants.
 - Reads your current profile or list before a site replaces it, and shows what would be lost. If it can't read it, it doesn't sign.
 - Shows your profile name, your address and whether it points to your key.
 - Edits your relays (kinds 10002 and 10050) and your file servers (kind 10063).
@@ -54,7 +54,7 @@ Reload the pages that were already open. If you have another signer, turn it off
 | `alarms` | To lock the keys after a time without use |
 | Read and change data on all sites | To offer `window.nostr` to the pages you visit. It adds that object and carries its messages, and does not read the page |
 
-There is no telemetry, no account and no remote code. The extension connects to your relays and your starting relays when you open its panel, when a site wants to replace a profile or a list, and when a site you allowed asks for your relays. It also asks the domain of your address where it points. They see your IP address, as with any Nostr app.
+There is no telemetry, no account and no remote code. The extension connects to your relays and your starting relays when you open its panel, when a site wants to replace a profile or a list, and when a site you allowed asks for your relays. It also asks the domain of your address where it points, and loads your profile picture from where it is kept. They see your IP address, as with any Nostr app.
 
 ## How keys are kept
 

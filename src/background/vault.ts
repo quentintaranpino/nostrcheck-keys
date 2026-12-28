@@ -111,7 +111,7 @@ const add = async (secret: Uint8Array, name: unknown, password: unknown, safety:
 
 const create = (name: unknown, password: unknown): Promise<void> => add(generateSecretKey(), name, password, 1, false);
 
-/** An nsec, or an ncryptsec with the password of that copy. */
+/** An nsec, the same key in hex, or an ncryptsec with the password of that copy. */
 const importKey = async (text: unknown, copyPassword: unknown, name: unknown, password: unknown): Promise<void> => {
 	const value = String(text ?? '').trim();
 	if (value.startsWith('ncryptsec1')) {
@@ -121,8 +121,13 @@ const importKey = async (text: unknown, copyPassword: unknown, name: unknown, pa
 		return add(secret, name, password, 2, true);
 	}
 	let secret: Uint8Array | null = null;
-	try { const read = decode(value); if (read.type == 'nsec') secret = read.data; } catch { /* not a key */ }
-	if (!secret) throw new Error('That is not a private key. It starts with nsec1 or ncryptsec1.');
+	try {
+		if (/^[0-9a-f]{64}$/i.test(value)) secret = hexToBytes(value.toLowerCase());
+		else { const read = decode(value); if (read.type == 'nsec') secret = read.data; }
+		// Not every 64 hex characters are a key.
+		if (secret) getPublicKey(secret);
+	} catch { secret = null; }
+	if (!secret) throw new Error('That is not a private key. It starts with nsec1 or ncryptsec1, or is 64 characters in hex.');
 	return add(secret, name, password, 0, false);
 };
 

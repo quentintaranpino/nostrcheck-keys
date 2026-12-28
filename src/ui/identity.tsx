@@ -38,7 +38,7 @@ const IdentityTab = ({ active, npub, go }: { active: KeyInfo; npub: string; go: 
 	const missing = identity && !identity.sure ? 'Not enough relays answered to know' : '';
 	return <>
 		<div class="id">
-			<Avatar name={name} />
+			<Avatar name={name} picture={identity?.picture} />
 			<div>
 				<h1>{name}</h1>
 				{!identity && !error && <span class="hint" role="status">Reading your profile from your relays…</span>}

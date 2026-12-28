@@ -29,7 +29,7 @@ const load = async (): Promise<Identity> => {
 	return {
 		sure: current.sure, answered: answered.length, asked: current.asked.length,
 		ownAsked: own.length, ownAnswered: own.filter(url => answered.includes(url)).length,
-		name: plain(profile.name, 60), address: plain(profile.address, 200),
+		name: plain(profile.name, 60), address: plain(profile.address, 200), picture: profile.picture,
 		relays: readRelays(events.get(10002), events.get(10050)), servers: readServers(events.get(10063)),
 		versions: Object.fromEntries([...events].map(([kind, event]) => [kind, event.id])),
 	};

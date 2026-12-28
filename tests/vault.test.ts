@@ -90,3 +90,12 @@ test('settings are checked', async () => {
 	await expect(saveSettings(15, ['wss://a.example', 'https://b.example'])).rejects.toThrow('two relays');
 	expect((await saveSettings(5, ['wss://a.example/', 'wss://b.example'])).relays).toEqual(['wss://a.example', 'wss://b.example']);
 });
+
+test('a key in hex', async () => {
+	const secret = generateSecretKey();
+	await vault.importKey(` ${bytesToHex(secret).toUpperCase()} `, '', 'Hex', PASSWORD);
+	const { keys: [key] } = await vault.state();
+	expect(key.pubkey).toBe(getPublicKey(secret));
+	expect(await vault.reveal(key.pubkey, PASSWORD)).toBe(nsecEncode(secret));
+	for (const bad of ['0'.repeat(64), 'f'.repeat(64), 'a'.repeat(63), 'g'.repeat(64)]) await expect(vault.importKey(bad, '', 'Bad', PASSWORD)).rejects.toThrow('not a private key');
+});

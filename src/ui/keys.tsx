@@ -1,3 +1,5 @@
+import { getPublicKey } from 'nostr-tools/pure';
+import { hexToBytes } from 'nostr-tools/utils';
 import { useEffect, useState } from 'preact/hooks';
 import { npub, shortNpub } from '../shared/text';
 import type { AppState, KeyInfo } from '../shared/types';
@@ -5,6 +7,12 @@ import { CopyButton } from './identity';
 import { Avatar, Field, Problem, call, useTask } from './parts';
 
 const MIN = 10;
+
+/** The npub of a private key in hex. A public key in hex looks the same, so the person has to see which one comes out. */
+const npubOfHex = (text: string): string => {
+	if (!/^[0-9a-f]{64}$/i.test(text.trim())) return '';
+	try { return shortNpub(getPublicKey(hexToBytes(text.trim().toLowerCase()))); } catch { return ''; }
+};
 
 /** A new key or one that already exists. The first one also sets the password. */
 const KeyForm = ({ first, onDone }: { first?: boolean; onDone: () => void }) => {
@@ -16,6 +24,7 @@ const KeyForm = ({ first, onDone }: { first?: boolean; onDone: () => void }) => 
 	const [again, setAgain] = useState('');
 	const { busy, error, run, clear } = useTask();
 	const isCopy = text.trim().startsWith('ncryptsec1');
+	const fromHex = how == 'import' ? npubOfHex(text) : '';
 	const submit = (event: Event): void => {
 		event.preventDefault();
 		run(async () => {
@@ -35,7 +44,8 @@ const KeyForm = ({ first, onDone }: { first?: boolean; onDone: () => void }) => 
 			<button type="button" aria-pressed={how == 'import'} onClick={() => { setHow('import'); clear(); }}>I have one</button>
 		</div>
 		<form class="stack" onSubmit={submit}>
-			{how == 'import' && <Field label="Private key" value={text} onInput={setText} secret fresh mono hint="It starts with nsec1, or with ncryptsec1 if it is a protected copy." />}
+			{how == 'import' && <Field label="Private key" value={text} onInput={setText} secret fresh mono hint="It starts with nsec1, or with ncryptsec1 if it is a protected copy. In hex it is 64 characters." />}
+			{fromHex && <div class="note" role="status"><p>This is the key of <span class="mono">{fromHex}</span>. If that is not you, you pasted a public key.</p></div>}
 			{how == 'import' && isCopy && <Field label="Password of that copy" value={copyPassword} onInput={setCopyPassword} secret />}
 			<Field label="Name for this key" value={name} onInput={setName} placeholder="Only you see it" />
 			<Field label={first ? 'New password' : 'Your password'} value={password} onInput={setPassword} secret fresh={first} hint={first ? `${MIN} characters or more. Nobody can recover it for you.` : 'The one you unlock with.'} />

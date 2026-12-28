@@ -47,6 +47,7 @@ h3 { font-size: var(--text-sm); font-weight: 600; }
 
 .av { width: 2.75rem; height: 2.75rem; border-radius: 50%; background: var(--surface-raised); border: 1px solid var(--border); display: grid; place-items: center; font-family: var(--font-display); font-size: var(--text-lg); flex: none; }
 .av.sm { width: 1.75rem; height: 1.75rem; font-size: var(--text-sm); }
+.av img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .id { display: flex; align-items: center; gap: var(--space-3); }
 .id > div { min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .id h1 { font-weight: 500; }

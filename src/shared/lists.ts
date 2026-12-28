@@ -73,12 +73,17 @@ const nextServers = (before: NostrEvent | undefined, servers: string[]): Next =>
 	withEntries(before, 'server', isServerUrl, servers.map(url => before?.tags.find(t => t[0] == 'server' && t[1] == url) || ['server', url]));
 
 /** Name and address of a profile. */
-const readProfile = (event?: NostrEvent): { name: string; address: string } => {
+/** Only from a public https address, so a profile can't make the browser call something at home. */
+const pictureUrl = (text: string): string => {
+	try { const { href, protocol } = new URL(text); return protocol == 'https:' && href.length <= 2000 && isPublic(href) ? href : ''; } catch { return ''; }
+};
+
+const readProfile = (event?: NostrEvent): { name: string; address: string; picture: string } => {
 	try {
 		const data = JSON.parse(event?.content || '{}');
 		const text = (value: unknown): string => typeof value == 'string' ? value.trim() : '';
-		return { name: text(data?.display_name) || text(data?.name), address: text(data?.nip05) };
-	} catch { return { name: '', address: '' }; }
+		return { name: text(data?.display_name) || text(data?.name), address: text(data?.nip05), picture: pictureUrl(text(data?.picture)) };
+	} catch { return { name: '', address: '', picture: '' }; }
 };
 
 export type { Next };

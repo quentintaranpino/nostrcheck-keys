@@ -1,0 +1,92 @@
+import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
+import { nsecEncode } from 'nostr-tools/nip19';
+import { bytesToHex } from 'nostr-tools/utils';
+import { afterEach, expect, test, vi } from 'vitest';
+import * as vault from '../src/background/vault';
+import { read, saveSettings } from '../src/background/store';
+import { seal } from '../src/background/sealed';
+
+const PASSWORD = 'a password for tests';
+
+afterEach(() => { vi.useRealTimers(); });
+
+test('nothing in clear is written to disk', async () => {
+	const secret = generateSecretKey();
+	const hex = bytesToHex(secret), nsec = nsecEncode(secret);
+	await vault.importKey(nsec, '', 'Test', PASSWORD);
+	const disk = JSON.stringify(await Promise.all((['keys', 'active', 'grants', 'settings'] as const).map(read)));
+	expect(disk).toContain('ncryptsec1');
+	expect(disk).not.toContain(hex);
+	expect(disk).not.toContain(nsec);
+	expect(disk).not.toContain(PASSWORD);
+	expect(JSON.stringify(await chrome.storage.session.get('session'))).not.toContain(PASSWORD);
+});
+
+test('there is no vault without a password', async () => {
+	await expect(vault.create('Test', '')).rejects.toThrow('10 characters');
+	await expect(vault.create('Test', 'short')).rejects.toThrow('10 characters');
+	expect(await read('keys')).toHaveLength(0);
+});
+
+test('lock, wrong password, unlock', async () => {
+	await vault.create('Test', PASSWORD);
+	const [key] = await read('keys');
+	expect(await vault.withSecret(key.pubkey, getPublicKey)).toBe(key.pubkey);
+	await vault.lock();
+	expect(await vault.isLocked()).toBe(true);
+	await expect(vault.withSecret(key.pubkey, getPublicKey)).rejects.toThrow('locked');
+	await expect(vault.unlock('not the password')).rejects.toThrow('not the password');
+	expect(await vault.isLocked()).toBe(true);
+	await vault.unlock(PASSWORD);
+	expect(await vault.withSecret(key.pubkey, getPublicKey)).toBe(key.pubkey);
+});
+
+test('locks after the time without use, even if the alarm never came', async () => {
+	await vault.create('Test', PASSWORD);
+	vi.useFakeTimers({ now: Date.now() + 14 * 60000, toFake: ['Date'] });
+	expect(await vault.isLocked()).toBe(false);
+	await vault.touch();
+	vi.setSystemTime(Date.now() + 14 * 60000);
+	expect(await vault.isLocked()).toBe(false);
+	vi.setSystemTime(Date.now() + 2 * 60000);
+	expect(await vault.isLocked()).toBe(true);
+	expect(await chrome.storage.session.get('session')).toEqual({});
+});
+
+test('a clock set back locks too', async () => {
+	await vault.create('Test', PASSWORD);
+	vi.useFakeTimers({ now: Date.now() - 86400000, toFake: ['Date'] });
+	expect(await vault.isLocked()).toBe(true);
+});
+
+test('several keys share one password, and showing one asks for it', async () => {
+	await vault.create('One', PASSWORD);
+	await expect(vault.create('Two', 'another password')).rejects.toThrow('not the password');
+	const secret = generateSecretKey();
+	await vault.importKey(seal(secret, 'the copy password', 1), 'the copy password', 'Two', PASSWORD);
+	const [one, two] = await read('keys');
+	expect(await read('active')).toBe(two.pubkey);
+	expect([one.backedUp, two.backedUp]).toEqual([false, true]);
+	await expect(vault.importKey(nsecEncode(secret), '', 'Again', PASSWORD)).rejects.toThrow('already here');
+	await expect(vault.reveal(two.pubkey, 'not the password')).rejects.toThrow('not the password');
+	expect(await vault.reveal(two.pubkey, PASSWORD)).toBe(nsecEncode(secret));
+	await expect(vault.exportKey(two.pubkey, 'not the password', 'password of the file')).rejects.toThrow('not the password');
+	expect(await vault.exportKey(two.pubkey, PASSWORD, 'password of the file')).toMatch(/^ncryptsec1/);
+	await vault.remove(two.pubkey);
+	expect(await read('active')).toBe(one.pubkey);
+	await vault.remove(one.pubkey);
+	expect((await vault.state()).keys).toHaveLength(0);
+});
+
+test('locked, no key can be added or removed', async () => {
+	await vault.create('One', PASSWORD);
+	await vault.lock();
+	await expect(vault.create('Two', PASSWORD)).rejects.toThrow('Unlock first');
+	await expect(vault.remove((await read('keys'))[0].pubkey)).rejects.toThrow('Unlock first');
+});
+
+test('settings are checked', async () => {
+	await expect(saveSettings(0, ['wss://a.example', 'wss://b.example'])).rejects.toThrow();
+	await expect(saveSettings(15, ['wss://a.example', 'https://b.example'])).rejects.toThrow('two relays');
+	expect((await saveSettings(5, ['wss://a.example/', 'wss://b.example'])).relays).toEqual(['wss://a.example', 'wss://b.example']);
+});

@@ -56,32 +56,44 @@ const KeyForm = ({ first, onDone }: { first?: boolean; onDone: () => void }) => 
 	</>;
 };
 
-const SaveCopy = ({ item, onDone, onCancel }: { item: KeyInfo; onDone: () => void; onCancel: () => void }) => {
+const SaveCopy = ({ item, onDone, onCancel }: { item: KeyInfo; onDone: (file: string) => void; onCancel: () => void }) => {
 	const [password, setPassword] = useState('');
+	const [another, setAnother] = useState(false);
 	const [filePassword, setFilePassword] = useState('');
 	const [again, setAgain] = useState('');
 	const { busy, error, run } = useTask();
+	const file = `nostr-key-${npub(item.pubkey).slice(0, 12)}.txt`;
+	// A password typed for the file is not kept when the other way is chosen.
+	const choose = (other: boolean): void => { setAnother(other); setFilePassword(''); setAgain(''); };
 	const submit = (event: Event): void => {
 		event.preventDefault();
 		run(async () => {
-			if (filePassword != again) throw new Error('The two passwords for the file are not the same.');
-			const text = await call<string>('key.export', { pubkey: item.pubkey, password, filePassword });
+			if (another && filePassword != again) throw new Error('The two passwords for the file are not the same.');
+			const text = await call<string>('key.export', { pubkey: item.pubkey, password, filePassword: another ? filePassword : password });
 			await call('key.saved', { pubkey: item.pubkey });
 			const link = document.createElement('a');
 			// A data address goes on if the popup closes while the browser asks where to save it.
 			link.href = `data:text/plain,${text}%0A`;
-			link.download = `nostr-key-${npub(item.pubkey).slice(0, 12)}.txt`;
+			link.download = file;
 			link.click();
-			onDone();
+			onDone(file);
 		});
 	};
 	return <form class="stack" onSubmit={submit}>
-		<div class="tight"><h1>Save a copy of {item.name}</h1><p class="hint">A file with its own password (ncryptsec). Any Nostr app that reads that format can open it.</p></div>
-		<Field label="Your password" value={password} onInput={setPassword} secret focus />
-		<Field label="Password for the file" value={filePassword} onInput={setFilePassword} secret fresh hint={`${MIN} characters or more. Without it the file is useless.`} />
-		<Field label="Repeat the password for the file" value={again} onInput={setAgain} secret fresh />
-		<Problem text={error} />
-		<div class="actions"><button type="button" class="btn" onClick={onCancel}>Cancel</button><button class="btn primary wide" disabled={busy || !password || !filePassword}>{busy ? 'Encrypting…' : 'Save the file'}</button></div>
+		<div class="tight"><h1>Save a copy of {item.name}</h1><p class="hint">A protected file (ncryptsec). Any Nostr app that reads that format can open it.</p></div>
+		<Field label="Your password" value={password} onInput={setPassword} secret focus hint="The one you unlock with." />
+		<fieldset class="choices">
+			<legend>Protect the file with</legend>
+			<label class="choice"><input type="radio" name="file-password" checked={!another} onChange={() => choose(false)} /><span class="grow"><span>This same password</span><span class="hint">One thing to remember. Whoever finds the file and guesses it has the key.</span></span></label>
+			<label class="choice"><input type="radio" name="file-password" checked={another} onChange={() => choose(true)} /><span class="grow"><span>Another password</span><span class="hint">Safer if the file goes to a cloud or to another person.</span></span></label>
+		</fieldset>
+		{another && <Field label="Password for the file" value={filePassword} onInput={setFilePassword} secret fresh hint={`${MIN} characters or more. Without it the file is useless.`} />}
+		{another && <Field label="Repeat the password for the file" value={again} onInput={setAgain} secret fresh />}
+		<p class="hint">The file goes to your browser's downloads folder as <span class="mono nowrap">{file}</span></p>
+		<div class="dock">
+			<Problem text={error} />
+			<div class="actions"><button type="button" class="btn" onClick={onCancel}>Cancel</button><button class="btn primary wide" disabled={busy || !password || another && !filePassword}>{busy ? 'Encrypting…' : 'Save the file'}</button></div>
+		</div>
 	</form>;
 };
 
@@ -137,7 +149,7 @@ const KeysTab = ({ state, reload, add }: { state: AppState; reload: () => Promis
 	const item = state.keys.find(k => k.pubkey == chosen) || state.keys[0];
 	const done = async (text = ''): Promise<void> => { await reload(); setDoing(''); setSaid(text); };
 	const cancel = (): void => setDoing('');
-	if (doing == 'save') return <SaveCopy item={item} onDone={() => done('Look for the file in your downloads. If you cancelled it, save it again.')} onCancel={cancel} />;
+	if (doing == 'save') return <SaveCopy item={item} onDone={file => done(`Saved as ${file} in your browser's downloads folder. If you cancelled it, save it again.`)} onCancel={cancel} />;
 	if (doing == 'show') return <Reveal item={item} onDone={cancel} />;
 	if (doing == 'remove') return <Remove item={item} onDone={() => done()} onCancel={cancel} />;
 	if (doing == 'rename') return <Rename item={item} onDone={() => done()} onCancel={cancel} />;
@@ -159,7 +171,7 @@ const KeysTab = ({ state, reload, add }: { state: AppState; reload: () => Promis
 			<p class="hint">Showing it asks for your password again.</p>
 		</div>
 		<div class="actions"><button type="button" class="btn primary wide" onClick={() => setDoing('save')}>Save a protected copy</button><button type="button" class="btn" onClick={add}>Add a key</button></div>
-		<p class="hint">The copy is a file with its own password (ncryptsec). Any Nostr app that reads that format can open it.</p>
+		<p class="hint">The copy is a protected file (ncryptsec). Any Nostr app that reads that format can open it.</p>
 	</>;
 };
 

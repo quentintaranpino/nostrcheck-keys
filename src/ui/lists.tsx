@@ -50,8 +50,8 @@ const ListsTab = () => {
 		<h1>Review the change</h1>
 		{review.parts.map(part => <div class="stack" key={part.kind}>
 			<div class="tight"><h3>{kindName(part.kind)}</h3>{part.first && <p class="hint">You have none yet, so this will be the first.</p>}</div>
-			<Changes diff={part.diff} />
 			{part.diff.warning && <div class="note danger"><p>{part.diff.warning}</p></div>}
+			<Changes diff={part.diff} />
 		</div>)}
 		<p class="hint">Compared with your current lists, read from {review.answered} of {review.asked} relays. The result is public.</p>
 		<Problem text={task.error} />
@@ -65,6 +65,7 @@ const ListsTab = () => {
 			<button type="button" aria-pressed={what == 'relays'} onClick={() => { setWhat('relays'); task.clear(); setSaid(''); }}>Relays</button>
 			<button type="button" aria-pressed={what == 'servers'} onClick={() => { setWhat('servers'); task.clear(); setSaid(''); }}>File servers</button>
 		</div>
+		<div role="status">{said && <div class="note done"><p>{said}</p></div>}</div>
 		{!lists && !reading.error && <p class="hint" role="status">Reading your lists from your relays…</p>}
 		<Problem text={reading.error} />
 		{lists && !readable && <>
@@ -89,7 +90,6 @@ const ListsTab = () => {
 			{what == 'relays' && <p class="hint">Write is where your notes go, Read is where others reach you, Inbox is for private messages.</p>}
 			<p class="hint">Your current lists were read from {lists.answered} of {lists.asked} relays.</p>
 			<Problem text={task.error} />
-			<div role="status">{said && <div class="note done"><p>{said}</p></div>}</div>
 			<button type="button" class="btn primary" disabled={task.busy} onClick={check}>{task.busy ? 'Reading your current list…' : 'Review and publish'}</button>
 		</>}
 	</>;

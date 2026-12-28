@@ -33,8 +33,8 @@ const tagEntries = (kind: number, tags: string[][]): Map<string, Entry> => {
 const warn = (kind: number, removed: number, before: number, after: number): string => {
 	if (!removed) return '';
 	if (kind == 0) return after == 0 ? 'This empties your profile.' : `This removes ${count(removed, 'field')} from your profile.`;
-	const what = kind == 3 ? `This removes ${removed.toLocaleString('en')} of the ${before.toLocaleString('en')} entries in your follow list.`
-		: after == 0 ? 'This empties the list.'
+	const what = after == 0 ? `This empties the list. It has ${count(before, 'entry', 'entries')} now.`
+		: kind == 3 ? `This removes ${removed.toLocaleString('en')} of the ${before.toLocaleString('en')} entries in your follow list.`
 		: `This removes ${kind == 10002 || kind == 10050 ? count(removed, 'relay') : kind == 10063 ? count(removed, 'file server') : count(removed, 'entry', 'entries')}.`;
 	const why = kind == 10002 ? ' People who look for you there will stop finding your notes.'
 		: kind == 10050 ? ' Private messages sent there will not reach you.'

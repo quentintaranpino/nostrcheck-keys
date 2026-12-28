@@ -33,6 +33,8 @@ h3 { font-size: var(--text-sm); font-weight: 600; }
 .body > *, .foot > * { flex-shrink: 0; }
 .stack { display: flex; flex-direction: column; gap: var(--space-4); }
 .tight { display: flex; flex-direction: column; gap: var(--space-1); }
+/* An empty message area takes no room, and stays there to be read out. */
+[role="alert"]:empty, [role="status"]:empty { margin-bottom: calc(-1 * var(--space-4)); }
 .center { align-items: center; text-align: center; }
 .center form { align-self: stretch; text-align: left; }
 .foot { padding: var(--space-3) var(--space-4) var(--space-4); border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: var(--space-3); }
@@ -64,7 +66,7 @@ h3 { font-size: var(--text-sm); font-weight: 600; }
 
 .row { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--border-subtle); }
 .row:first-child { border-top: 0; }
-.row.flush { padding: 0; }
+.row.flush { padding: 0; border: 0; }
 .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
 button.row { width: 100%; border-width: 1px 0 0; border-style: solid; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; padding-inline: var(--space-2); }
 li:first-child > button.row { border-top-color: transparent; }

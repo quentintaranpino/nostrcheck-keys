@@ -59,7 +59,7 @@ const Unlock = ({ count, onOpen }: { count?: number; onOpen: () => void }) => {
 		run(async () => { await call('unlock', { password }); setPassword(''); onOpen(); });
 	};
 	return <>
-		{count != undefined && <div class="tight"><h1>{count == 1 ? '1 key' : `${count} keys`} in this browser</h1><p class="hint">Encrypted on this device. No server has them.</p></div>}
+		{count != undefined && <div class="tight"><h1>{count == 1 ? '1 key' : `${count} keys`} in this browser</h1><p class="hint">Encrypted on this device. No server has {count == 1 ? 'it' : 'them'}.</p></div>}
 		<form class="stack" onSubmit={submit}>
 			<Field label="Password" value={password} onInput={setPassword} secret focus />
 			<Problem text={error} />

@@ -50,8 +50,8 @@ const Request = ({ request, waiting }: { request: PromptRequest; waiting: number
 			</>}
 			{compare?.state == 'ready' && <>
 				{compare.first && <p>You have none yet, so this would be the first.</p>}
-				<Changes diff={compare.diff} />
 				{compare.diff.warning && <div class="note danger"><p>{compare.diff.warning}</p></div>}
+				<Changes diff={compare.diff} />
 				{compare.older && <div class="note"><p>It is not newer than your current copy, so relays will probably ignore it.</p></div>}
 				<p class="hint">Compared with your current copy, read from {compare.answered} of {compare.asked} relays. Lists and profiles are asked every time.</p>
 			</>}
@@ -73,11 +73,9 @@ const Request = ({ request, waiting }: { request: PromptRequest; waiting: number
 	</>;
 };
 
-const App = () => {
-	const [view, setView] = useState<PromptView | null>(null);
-	useEffect(() => { port.onMessage.addListener((next: PromptView) => setView(next)); }, []);
+const App = ({ view }: { view: PromptView | null }) => {
 	const request = view?.request;
-	if (!request) return <Top title="Signing request" />;
+	if (!view || !request) return <Top title="Signing request" />;
 	if (view.locked) return <>
 		<Top title="Signing request"><span>Locked</span></Top>
 		<main class="body">
@@ -93,4 +91,7 @@ const App = () => {
 	</>;
 };
 
-render(<App />, document.getElementById('app')!);
+const show = (view: PromptView | null): void => render(<App view={view} />, document.getElementById('app')!);
+// Before the first paint, or the first message could arrive with nobody listening.
+port.onMessage.addListener(show);
+show(null);

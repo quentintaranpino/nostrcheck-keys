@@ -56,6 +56,8 @@ Reload the pages that were already open. If you have another signer, turn it off
 
 There is no telemetry, no account and no remote code. The extension connects to your relays and your starting relays when you open its panel, when a site wants to replace a profile or a list, and when a site you allowed asks for your relays. It also asks the domain of your address where it points, and loads your profile picture from where it is kept. They see your IP address, as with any Nostr app.
 
+The starting relays are `wss://relay.nostrcheck.me`, `wss://relay.damus.io`, `wss://relay.primal.net`, `wss://nos.lol` and `wss://purplepag.es`. You can change them in the settings.
+
 ## How keys are kept
 
 - On disk each key is an ncryptsec ([NIP-49](https://github.com/nostr-protocol/nips/blob/master/49.md)) under your password. There is no mode without a password, and nobody can recover it.

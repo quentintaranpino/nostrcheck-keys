@@ -7,7 +7,7 @@ interface Stored { keys: StoredKey[]; active: string; grants: Grant[]; settings:
 
 const LOCK_MINUTES = [5, 15, 30, 60, 240];
 // Only where to start looking. Editable in the settings.
-const FIRST_RELAYS = ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol', 'wss://purplepag.es'];
+const FIRST_RELAYS = ['wss://relay.nostrcheck.me', 'wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol', 'wss://purplepag.es'];
 
 const EMPTY: Stored = { keys: [], active: '', grants: [], settings: { lockMinutes: 15, relays: FIRST_RELAYS }, place: null };
 

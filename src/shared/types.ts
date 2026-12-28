@@ -9,35 +9,42 @@ type Call =
 	| { method: 'nip04.encrypt' | 'nip04.decrypt' | 'nip44.encrypt' | 'nip44.decrypt'; peer: string; text: string };
 
 interface StoredKey { pubkey: string; name: string; ncryptsec: string; backedUp: boolean; createdAt: number }
-type KeyInfo = Omit<StoredKey, 'ncryptsec'>;
+/** `damaged` is only known with the keys open. */
+type KeyInfo = Omit<StoredKey, 'ncryptsec'> & { damaged: boolean };
 interface Settings { lockMinutes: number; relays: string[] }
 
 /** Where the signing window was left. */
 interface Place { left: number; top: number; width: number; height: number }
 
-/** One thing a site may do without asking, until `expires` (seconds). */
-interface Grant { origin: string; pubkey: string; what: string; expires: number }
+/** One thing a site may do without asking, from `given` until `expires` (seconds). */
+interface Grant { origin: string; pubkey: string; what: string; given?: number; expires: number }
 
 interface DiffItem { sign: '+' | '-' | '~'; label: string; detail: string }
-interface Diff { kept: number; added: number; removed: number; changed: number; before: number; after: number; items: DiffItem[]; more: number; warning: string; hidden: '' | 'changed' | 'removed' }
+/** `part` is what the content is called, `moved` is another order of file servers, `same` is not a letter of difference. */
+interface Diff { kept: number; added: number; removed: number; changed: number; before: number; after: number; items: DiffItem[]; more: number; warning: string; hidden: '' | 'added' | 'changed' | 'removed'; part: string; moved: boolean; same: boolean }
+
+/** How many relays answered. `weak` is when a newer copy could be on the ones that did not. */
+interface Heard { answered: number; asked: number; ownAnswered: number; ownAsked: number; weak: boolean }
 
 type Compare =
 	| { state: 'reading' }
 	| { state: 'failed'; answered: number; asked: number }
-	| { state: 'ready'; answered: number; asked: number; first: boolean; older: boolean; diff: Diff };
+	| { state: 'ready'; heard: Heard; first: boolean; older: boolean; ahead: boolean; diff: Diff };
 
 /** What the signing window shows. */
 interface PromptRequest { id: string; origin: string; call: Call; as: string; pubkey: string; canRemember: boolean; otherKey: boolean; compare: Compare | null; sameSite: number }
 interface PromptView { locked: boolean; waiting: number; request: PromptRequest | null }
 
 interface RelayEntry { url: string; read: boolean; write: boolean; inbox: boolean }
-interface Lists { sure: boolean; answered: number; asked: number; relays: RelayEntry[]; servers: string[]; versions: Record<number, string> }
+/** `partly` is when the starting relays answered and the ones of the person did not. */
+type Trust = 'sure' | 'partly' | 'no';
+interface Lists { sure: boolean; trust: { relays: Trust; servers: Trust }; quiet: string[]; answered: number; asked: number; relays: RelayEntry[]; servers: string[]; versions: Record<number, string> }
 interface Identity extends Lists { name: string; address: string; picture: string; ownAsked: number; ownAnswered: number }
 type AddressState = 'yes' | 'no' | 'unknown';
 
 interface AppState { locked: boolean; keys: KeyInfo[]; active: string; settings: Settings }
-interface ReviewPart { kind: number; first: boolean; diff: Diff }
-interface Review { token: string; parts: ReviewPart[]; answered: number; asked: number }
+interface ReviewPart { kind: number; first: boolean; ahead: boolean; diff: Diff }
+interface Review { token: string; parts: ReviewPart[]; heard: Heard }
 interface Published { kind: number; accepted: number; asked: number }
 
-export type { AddressState, AppState, Call, Compare, Diff, DiffItem, Grant, Identity, KeyInfo, Lists, NostrEvent, Place, PromptRequest, PromptView, Published, RelayEntry, Review, ReviewPart, Settings, StoredKey, Template };
+export type { AddressState, AppState, Call, Compare, Diff, DiffItem, Grant, Heard, Identity, KeyInfo, Lists, NostrEvent, Place, PromptRequest, PromptView, Published, RelayEntry, Review, ReviewPart, Settings, StoredKey, Template, Trust };

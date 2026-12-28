@@ -7,7 +7,9 @@ const TITLES: Record<number, string> = {
 	5: 'Ask for things you published to be deleted',
 	6: 'Repost a note',
 	7: 'React to something',
+	13: 'Send a private message',
 	16: 'Repost something',
+	62: 'Erase everything from relays',
 	1059: 'Send a private message',
 	1063: 'Publish a file',
 	1111: 'Publish a comment',
@@ -27,7 +29,7 @@ const TITLES: Record<number, string> = {
 };
 
 const NAMES: Record<number, string> = {
-	0: 'Profile', 1: 'Notes', 3: 'Follow list', 6: 'Reposts', 7: 'Reactions', 16: 'Reposts of other things', 1111: 'Comments', 1311: 'Live chat', 10002: 'Relay list', 10050: 'Private message relays', 10063: 'File server list',
+	0: 'Profile', 1: 'Notes', 3: 'Follow list', 6: 'Reposts', 7: 'Reactions', 16: 'Reposts of other things', 10000: 'Mute list', 10001: 'Pinned notes', 10003: 'Bookmarks', 30023: 'Article', 1111: 'Comments', 1311: 'Live chat', 10002: 'Relay list', 10050: 'Private message relays', 10063: 'File server list',
 };
 
 /** The only kinds a site can be allowed to sign without asking. Each one adds something and replaces nothing. */

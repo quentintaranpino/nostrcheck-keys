@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { normUrl, typedUrl } from '../shared/lists';
 import { kindName } from '../shared/kinds';
 import type { Lists, Published, RelayEntry, Review } from '../shared/types';
-import { Changes, Field, Problem, call, useTask } from './parts';
+import { Changes, Doubt, Field, Problem, call, useTask } from './parts';
 
 const USES = [['write', 'Write'], ['read', 'Read'], ['inbox', 'Inbox']] as const;
 
@@ -14,11 +14,13 @@ const ListsTab = () => {
 	const [typed, setTyped] = useState('');
 	const [review, setReview] = useState<Review | null>(null);
 	const [said, setSaid] = useState('');
+	const [accepted, setAccepted] = useState(false);
 	const reading = useTask();
 	const task = useTask();
 
 	const load = (): Promise<void> => reading.run(async () => {
 		setLists(null);
+		setAccepted(false);
 		const found = await call<Lists>('identity');
 		setLists(found);
 		setRelays(found.relays);
@@ -37,7 +39,7 @@ const ListsTab = () => {
 			setTyped('');
 		});
 	};
-	const check = (): Promise<void> => task.run(async () => { setSaid(''); setReview(await call<Review>('review', { what, relays, servers, versions: lists?.versions })); });
+	const check = (): Promise<void> => task.run(async () => { setSaid(''); setReview(await call<Review>('review', { what, relays, servers, accepted, versions: lists?.versions })); });
 	const publish = (): Promise<void> => task.run(async () => {
 		try {
 			const results = await call<Published[]>('publish', { token: review?.token });
@@ -50,10 +52,12 @@ const ListsTab = () => {
 		<h1>Review the change</h1>
 		{review.parts.map(part => <div class="stack" key={part.kind}>
 			<div class="tight"><h3>{kindName(part.kind)}</h3>{part.first && <p class="hint">You have none yet, so this will be the first.</p>}</div>
+			{part.ahead && <div class="note"><p>Your current list is dated in the future. The new one takes a date just after it, and some relays may refuse it.</p></div>}
 			{part.diff.warning && <div class="note danger"><p>{part.diff.warning}</p></div>}
 			<Changes diff={part.diff} />
 		</div>)}
-		<p class="hint">Compared with your current lists, read from {review.answered} of {review.asked} relays. The result is public.</p>
+		<Doubt heard={review.heard} />
+		<p class="hint">Compared with your current lists, read from {review.heard.answered} of {review.heard.asked} relays. The result is public.</p>
 		<div class="dock">
 			<Problem text={task.error} />
 			<div class="actions"><button type="button" class="btn wide" onClick={() => setReview(null)}>Go back</button><button type="button" class="btn primary wide" disabled={task.busy} onClick={publish}>{task.busy ? 'Publishing…' : 'Publish'}</button></div>
@@ -61,7 +65,8 @@ const ListsTab = () => {
 	</>;
 
 	const setUse = (url: string, use: 'read' | 'write' | 'inbox'): void => setRelays(relays.map(r => r.url == url ? { ...r, [use]: !r[use] } : r));
-	const readable = lists?.sure;
+	const trust = lists?.trust[what];
+	const readable = trust == 'sure' || trust == 'partly';
 	return <>
 		<div class="seg">
 			<button type="button" aria-pressed={what == 'relays'} onClick={() => { setWhat('relays'); task.clear(); setSaid(''); }}>Relays</button>
@@ -71,10 +76,11 @@ const ListsTab = () => {
 		{!lists && !reading.error && <p class="hint" role="status">Reading your lists from your relays…</p>}
 		<Problem text={reading.error} />
 		{lists && !readable && <>
-			<div class="note danger" role="alert"><p>Not enough of your relays answered, so your lists can't be changed now. Nothing was published.</p><button type="button" class="btn sm" onClick={load}>Try again</button></div>
+			<div class="note danger" role="alert"><p>Not enough relays answered, so your lists can't be changed now. Nothing was published.</p><button type="button" class="btn sm" onClick={load}>Try again</button></div>
 			<p class="hint">{lists.answered} of {lists.asked} relays answered.</p>
 		</>}
-		{readable && <>
+		{lists && trust == 'partly' && <div class="note danger"><p>{lists.quiet.length ? `These relays of yours did not answer. ${lists.quiet.join(', ')}. If one of them has a newer list, what is only there would be lost.` : 'Not enough of your own relays answered. If one of them has a newer list, what is only there would be lost.'}</p><label class="check"><input type="checkbox" checked={accepted} onChange={event => setAccepted(event.currentTarget.checked)} /><span>Go on with the list the others have</span></label></div>}
+		{lists && readable && <>
 			{what == 'relays' && (relays.length ? <ul>{relays.map(relay => <li class="entry" key={relay.url}>
 				<span class="mono">{relay.url}</span>
 				<div>
@@ -93,7 +99,7 @@ const ListsTab = () => {
 			<p class="hint">Your current lists were read from {lists.answered} of {lists.asked} relays.</p>
 			<div class="dock">
 				<Problem text={task.error} />
-				<button type="button" class="btn primary" disabled={task.busy} onClick={check}>{task.busy ? 'Reading your current list…' : 'Review and publish'}</button>
+				<button type="button" class="btn primary" disabled={task.busy || trust == 'partly' && !accepted} onClick={check}>{task.busy ? 'Reading your current list…' : 'Review and publish'}</button>
 			</div>
 		</>}
 	</>;

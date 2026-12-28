@@ -55,7 +55,7 @@ const readRelays = (general?: NostrEvent, inbox?: NostrEvent): RelayEntry[] => {
 	return [...byUrl.values()];
 };
 
-const readServers = (event?: NostrEvent): string[] => (event?.tags || []).filter(t => t[0] == 'server' && isServerUrl(t[1])).map(t => t[1]);
+const readServers = (event?: Pick<NostrEvent, 'tags'>): string[] => (event?.tags || []).filter(t => t[0] == 'server' && isServerUrl(t[1])).map(t => t[1]);
 
 /** The entries of one tag replaced. Everything else in the event stays. */
 const withEntries = (before: NostrEvent | undefined, name: string, isEntry: (value: unknown) => boolean, entries: string[][]): Next => ({
@@ -72,12 +72,12 @@ const nextInbox = (before: NostrEvent | undefined, relays: RelayEntry[]): Next =
 const nextServers = (before: NostrEvent | undefined, servers: string[]): Next =>
 	withEntries(before, 'server', isServerUrl, servers.map(url => before?.tags.find(t => t[0] == 'server' && t[1] == url) || ['server', url]));
 
-/** Name and address of a profile. */
 /** Only from a public https address, so a profile can't make the browser call something at home. */
 const pictureUrl = (text: string): string => {
 	try { const { href, protocol } = new URL(text); return protocol == 'https:' && href.length <= 2000 && isPublic(href) ? href : ''; } catch { return ''; }
 };
 
+/** Name and address of a profile. */
 const readProfile = (event?: NostrEvent): { name: string; address: string; picture: string } => {
 	try {
 		const data = JSON.parse(event?.content || '{}');

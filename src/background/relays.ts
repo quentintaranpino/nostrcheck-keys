@@ -2,23 +2,23 @@
  * Talking to relays. A profile or a list is one event that replaces the one
  * before, so a change made on an old or missing copy would drop the rest.
  * `readLatest` finds the newest copy with a valid signature on the relays of
- * the key, and `sure` tells whether enough of them answered to trust it.
+ * the key, and `trust` tells whether enough of them answered to believe it.
  */
 import { verifyEvent } from 'nostr-tools/pure';
 import { isAddressable } from '../shared/kinds';
 import { isLoopback, isRelayUrl, normUrl } from '../shared/lists';
-import type { NostrEvent } from '../shared/types';
+import type { Heard, NostrEvent, Trust } from '../shared/types';
 import { checkEvent, isObject } from '../shared/validate';
-import { now } from './api';
+import { note, recall } from './store';
 
 interface Filter { kinds: number[]; authors: string[]; limit: number; '#d'?: string[] }
-interface Current { events: Map<number, NostrEvent>; relays: string[]; own: string[]; asked: string[]; answered: string[]; sure: boolean }
+interface Current { events: Map<number, NostrEvent>; relays: string[]; quiet: string[]; heard: Heard; trust: (...kinds: number[]) => Trust }
 
 const TIMEOUT = 5000;
 const MAX_MESSAGE = 3 * 1024 * 1024;
 
 // Published from here. Relays can take a while to serve it.
-const sent = new Map<string, NostrEvent>();
+type Sent = Record<string, NostrEvent>;
 
 // Without encryption only on this computer.
 const canReach = (url: string): boolean => /^wss:/i.test(url) || isLoopback(url);
@@ -67,10 +67,10 @@ const ask = async (url: string, filters: Filter[]): Promise<{ url: string; found
 
 const nameOf = (event: { tags: string[][] }): string => event.tags.find(t => t[0] == 'd')?.[1] || '';
 
-/** The newest valid copy of each kind. `name` is the one of an addressable kind. */
+/** The newest valid copy of each kind, also when it is dated in the future, because relays keep that one. `name` is the one of an addressable kind. */
 const pickNewest = (found: unknown[], kinds: number[], author: string, name = ''): Map<number, NostrEvent> => {
 	const newest = new Map<number, NostrEvent>();
-	const candidates = found.filter((e): e is NostrEvent => isObject(e) && e.pubkey == author && kinds.includes(e.kind as number) && typeof e.created_at == 'number' && e.created_at <= now() + 600)
+	const candidates = found.filter((e): e is NostrEvent => isObject(e) && e.pubkey == author && kinds.includes(e.kind as number) && typeof e.created_at == 'number')
 		.sort((a, b) => b.created_at - a.created_at || (String(a.id) < String(b.id) ? -1 : 1));
 	for (const candidate of candidates) {
 		if (newest.has(candidate.kind)) continue;
@@ -80,13 +80,20 @@ const pickNewest = (found: unknown[], kinds: number[], author: string, name = ''
 	return newest;
 };
 
+/** One of the starting relays can be missing, or one of every four. */
+const isQuorum = (usual: string[], answered: string[]): boolean => usual.filter(url => answered.includes(url)).length >= Math.max(Math.min(2, usual.length), usual.length - Math.max(1, Math.floor(usual.length / 4)));
+
 const isSure = (kinds: number[], events: Map<number, NostrEvent>, usual: string[], own: string[], answered: string[]): boolean => {
 	const heard = (urls: string[]): number => urls.filter(url => answered.includes(url)).length;
 	if (answered.length < 2 || own.length && !heard(own)) return false;
 	if (kinds.every(kind => events.has(kind))) return true;
 	// "There is none" starts a list from nothing, so it needs more relays than one that was found.
-	return heard(usual) >= Math.max(Math.min(2, usual.length), usual.length - 1) && heard(own) >= own.length / 2;
+	return isQuorum(usual, answered) && heard(own) >= own.length / 2;
 };
+
+/** Enough to read a list, enough only to repair it by hand, or neither. */
+const trustOf = (kinds: number[], events: Map<number, NostrEvent>, usual: string[], own: string[], answered: string[]): Trust =>
+	kinds.every(kind => isSure([kind], events, usual, own, answered)) ? 'sure' : answered.length > 1 && isQuorum(usual, answered) ? 'partly' : 'no';
 
 const readLatest = async (author: string, kinds: number[], start: string[], name = ''): Promise<Current> => {
 	const usual = [...new Set(start.map(normUrl))];
@@ -97,13 +104,22 @@ const readLatest = async (author: string, kinds: number[], start: string[], name
 	const read = (urls: string[]) => Promise.all(urls.map(url => ask(url, filters)));
 
 	const answers = await read(usual);
-	const mine = [...sent.values()];
+	const mine = Object.values(await recall<Sent>('sent') ?? {});
 	const relayList = pickNewest([...answers.flatMap(a => a.found), ...mine], [10002], author).get(10002);
-	const own = [...new Set((relayList?.tags || []).filter(t => t[0] == 'r' && isRelayUrl(t[1]) && t[2] != 'read').map(t => normUrl(t[1])))].slice(0, 10);
+	const listed = [...new Set((relayList?.tags || []).filter(t => t[0] == 'r' && isRelayUrl(t[1]) && t[2] != 'read').map(t => normUrl(t[1])))];
+	// The ones without encryption are never asked, so they don't count as silent unless there is no other.
+	const own = (listed.some(canReach) ? listed.filter(canReach) : listed).slice(0, 10);
 	answers.push(...await read(own.filter(url => !usual.includes(url))));
 	const answered = answers.filter(a => a.answered).map(a => a.url);
 	const events = pickNewest([...answers.flatMap(a => a.found), ...mine], kinds, author, name);
-	return { events, own, answered, asked: answers.map(a => a.url), relays: [...new Set([...own, ...usual])], sure: isSure(kinds, events, usual, own, answered) };
+	const quiet = listed.filter(url => !answered.includes(url) && (own.includes(url) || !canReach(url)));
+	const ownAnswered = own.filter(url => answered.includes(url)).length;
+	const weak = own.length ? ownAnswered < own.length / 2 : answered.length < answers.length / 2;
+	return {
+		events, quiet, relays: [...new Set([...own, ...usual])],
+		heard: { answered: answered.length, asked: answers.length, ownAnswered, ownAsked: own.length, weak },
+		trust: (...some) => trustOf(some, events, usual, own, answered),
+	};
 };
 
 /** How many relays took it. */
@@ -111,9 +127,9 @@ const publish = async (relays: string[], event: NostrEvent): Promise<{ accepted:
 	const urls = [...new Set(relays)];
 	const taken = await Promise.all(urls.map(url => talk(url, ['EVENT', event], false, data => data[0] == 'OK' && data[1] == event.id ? data[2] == true : undefined)));
 	const accepted = taken.filter(Boolean).length;
-	if (accepted) sent.set(`${event.pubkey} ${event.kind}`, event);
+	if (accepted) await note('sent', { ...await recall<Sent>('sent'), [`${event.pubkey} ${event.kind}`]: event });
 	return { accepted, asked: urls.length };
 };
 
 export type { Current };
-export { isSure, nameOf, pickNewest, publish, readLatest };
+export { isSure, nameOf, pickNewest, publish, readLatest, trustOf };

@@ -24,7 +24,10 @@ const canRemember = (call: Call): boolean => {
 /** Without a secure connection anyone on the network can speak for the site, so nothing is remembered. */
 const isSecure = (origin: string): boolean => /^https:\/\//.test(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 
-const live = (grants: Grant[]): Grant[] => grants.filter(g => g.expires > now());
+const LONGEST = Math.max(...DURATIONS);
+
+/** One given in the future, or that lasts longer than any can, means that the clock was set back. */
+const live = (grants: Grant[]): Grant[] => grants.filter(g => g.expires > now() && g.expires <= now() + LONGEST && (g.given ?? 0) <= now());
 
 const isAllowed = async (origin: string, pubkey: string, call: Call): Promise<boolean> => {
 	if (!isSecure(origin) || !canRemember(call)) return false;
@@ -37,7 +40,7 @@ const isAllowed = async (origin: string, pubkey: string, call: Call): Promise<bo
 const allow = async (origin: string, pubkey: string, call: Call, seconds: number): Promise<void> => {
 	if (!isSecure(origin) || !canRemember(call) || !seconds || !DURATIONS.includes(seconds)) return;
 	const what = whatOf(call);
-	await change('grants', grants => [...live(grants).filter(g => !(g.origin == origin && g.pubkey == pubkey && g.what == what)), { origin, pubkey, what, expires: now() + seconds }]);
+	await change('grants', grants => [...live(grants).filter(g => !(g.origin == origin && g.pubkey == pubkey && g.what == what)), { origin, pubkey, what, given: now(), expires: now() + seconds }]);
 };
 
 const list = async (): Promise<Grant[]> => live(await read('grants'));

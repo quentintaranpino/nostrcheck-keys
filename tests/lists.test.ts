@@ -1,6 +1,6 @@
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { describe, expect, test } from 'vitest';
-import { isSure, pickNewest } from '../src/background/relays';
+import { isSure, pickNewest, trustOf } from '../src/background/relays';
 import { compareEvents, isSame } from '../src/shared/diff';
 import { isPublic, nextInbox, nextRelayList, nextServers, readProfile, readRelays, readServers, typedUrl } from '../src/shared/lists';
 import type { NostrEvent } from '../src/shared/types';
@@ -33,6 +33,39 @@ describe('what changes', () => {
 		expect(diff).toMatchObject({ removed: 1, changed: 1, kept: 1, added: 0 });
 		expect(diff.items[0]).toMatchObject({ sign: '-', label: 'nip05', detail: 'ada@a.example' });
 		expect(compareEvents(0, event(0, [], '{"name":"Ada"}'), event(0, [], 'not json')).warning).toContain('empties');
+	});
+	test('another order of file servers is a change, and says where uploads go', () => {
+		const list = (...hosts: string[]) => event(10063, hosts.map(host => ['server', `https://${host}.example`]));
+		const diff = compareEvents(10063, list('a', 'b', 'c'), list('b', 'a', 'c'));
+		expect(isSame(diff)).toBe(false);
+		expect(diff.warning).toBe('Your uploads will go to https://b.example first, and not to https://a.example.');
+		expect(diff.items[0].detail).toContain('New order');
+		expect(compareEvents(10063, list('a', 'b'), list('new', 'a', 'b')).warning).toContain('https://new.example first');
+		const rest = compareEvents(10063, list('a', 'b', 'c'), list('a', 'c', 'b'));
+		expect([rest.moved, rest.warning]).toEqual([true, '']);
+		expect(compareEvents(10063, list('a', 'b'), list('a')).moved).toBe(false);
+	});
+	test('the tags of a profile count too', () => {
+		const diff = compareEvents(0, event(0, [['i', 'github:ada', 'proof'], ['emoji', 'x', 'y']], '{"name":"Ada","about":"x"}'), event(0, [['emoji', 'x', 'y']], '{"name":"Ada"}'));
+		expect(diff).toMatchObject({ removed: 2, kept: 2 });
+		expect(diff.warning).toBe('This removes 1 field and 1 tag from your profile.');
+	});
+	test('the content of each kind by its name', () => {
+		expect(compareEvents(3, event(3, [], '{}'), event(3, [])).warning).toBe('This removes the old relay data inside the list.');
+		expect(compareEvents(10000, undefined, event(10000, [], 'secret'))).toMatchObject({ hidden: 'added', part: 'The private part of the list' });
+		const both = compareEvents(10000, event(10000, [['p', key(1)], ['p', key(2)]], 'secret'), event(10000, [['p', key(1)]])).warning;
+		expect(both).toContain('removes 1 entry');
+		expect(both).toContain('private part');
+	});
+	test('nothing changes only when not a letter does', () => {
+		const a = ['p', key(1)], b = ['p', key(2)];
+		expect(compareEvents(3, event(3, [a, b]), event(3, [a, b])).same).toBe(true);
+		const turned = compareEvents(3, event(3, [a, b]), event(3, [b, a]));
+		expect([isSame(turned), turned.same]).toEqual([true, false]);
+	});
+	test('a relay written twice, to read and to write', () => {
+		const twice = event(10002, [['r', 'wss://a.example', 'read'], ['r', 'wss://a.example', 'write']]);
+		expect(compareEvents(10002, twice, event(10002, [['r', 'wss://a.example']])).changed).toBe(0);
 	});
 	test('the first one, and the same one', () => {
 		expect(compareEvents(10002, undefined, event(10002, [['r', 'wss://a.example']]))).toMatchObject({ added: 1, removed: 0, warning: '' });
@@ -74,6 +107,22 @@ describe('the current copy', () => {
 		const mine = signed(100, [['d', 'friends']], 30000);
 		expect(pickNewest([mine], [30000], author, 'friends').size).toBe(1);
 		expect(pickNewest([mine], [30000], author, 'work').size).toBe(0);
+	});
+	test('one dated in the future is the current one', () => {
+		const later = signed(Math.floor(Date.now() / 1000) + 86400, []);
+		expect(pickNewest([signed(100, []), later], [10002], author).get(10002)?.id).toBe(later.id);
+	});
+	test('dead relays leave it to the person, and one kind does not decide for another', () => {
+		const usual = ['a', 'b', 'c', 'd'], own = ['x', 'y', 'z', 'w'], found = new Map([[10002, signed(1, [])]]);
+		expect(trustOf([10002], found, usual, own, [...usual, 'x'])).toBe('sure');
+		expect(trustOf([10063], found, usual, own, [...usual, 'x'])).toBe('partly');
+		expect(trustOf([10002], found, usual, own, usual)).toBe('partly');
+		expect(trustOf([10002], found, usual, own, ['a', 'b'])).toBe('no');
+	});
+	test('with many starting relays, one of every four can be silent', () => {
+		const usual = Array.from({ length: 12 }, (_, i) => `r${i}`), none = new Map<number, NostrEvent>();
+		expect(isSure([3], none, usual, [], usual.slice(3))).toBe(true);
+		expect(isSure([3], none, usual, [], usual.slice(4))).toBe(false);
 	});
 	test('when it is sure', () => {
 		const usual = ['a', 'b', 'c', 'd'], found = new Map([[10002, signed(1, [])]]), none = new Map<number, NostrEvent>();

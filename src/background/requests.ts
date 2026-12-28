@@ -11,10 +11,11 @@ import { api, now } from './api';
 import { allow, canRemember, isAllowed, isSecure } from './grants';
 import { openAt, remember } from './place';
 import { nameOf, readLatest } from './relays';
-import { read } from './store';
+import { note, read, recall } from './store';
 import { isLocked, onLock, touch, withSecret } from './vault';
 
-interface Pending { id: string; origin: string; pubkey: string; call: Call; compare: Compare | null; otherKey: boolean; port: chrome.runtime.Port; resolve: (value: unknown) => void; reject: (error: Error) => void }
+/** `incognito` is a private window. What is allowed in the others doesn't count there, or the site would know who it is. */
+interface Pending { id: string; origin: string; pubkey: string; call: Call; compare: Compare | null; otherKey: boolean; incognito: boolean; port: chrome.runtime.Port; resolve: (value: unknown) => void; reject: (error: Error) => void }
 
 const PER_SITE = 10;
 const IN_TOTAL = 40;
@@ -23,18 +24,26 @@ const REJECTED = 'The user rejected the request';
 
 const queue: Pending[] = [];
 // Sites that were told no several times in a row have to wait a minute.
-const refused = new Map<string, { times: number; last: number; until: number }>();
+type Refused = Record<string, { times: number; last: number; until: number }>;
+let refused: Refused = {};
+const remembered = recall<Refused>('refused').then(found => { refused = { ...found, ...refused }; }, () => undefined);
 let prompt: chrome.runtime.Port | null = null;
 let windowId: number | null = null;
 let opening = false;
+// A window that is closing can still connect or say goodbye, and has no say in what comes next.
+const closing = new Set<number>();
 
 const relayCache = new Map<string, { at: number; value: Record<string, { read: boolean; write: boolean }> }>();
+const forgetRelays = (): void => relayCache.clear();
 const relaysOf = async (pubkey: string): Promise<Record<string, { read: boolean; write: boolean }>> => {
 	const known = relayCache.get(pubkey);
 	if (known && Date.now() - known.at < 300000) return known.value;
-	const { events } = await readLatest(pubkey, [10002], (await read('settings')).relays);
+	const { events, trust } = await readLatest(pubkey, [10002], (await read('settings')).relays);
+	const isSure = trust(10002) == 'sure';
+	// An empty answer would tell the site that there are no relays.
+	if (!isSure && !events.has(10002)) throw new Error('The relays could not be read');
 	const value = Object.fromEntries(readRelays(events.get(10002)).map(r => [r.url, { read: r.read, write: r.write }]));
-	relayCache.set(pubkey, { at: Date.now(), value });
+	if (isSure) relayCache.set(pubkey, { at: Date.now(), value });
 	return value;
 };
 
@@ -63,9 +72,9 @@ const view = async (): Promise<PromptView> => {
 	const [first] = queue;
 	if (!first) return { locked: false, waiting: 0, request: null };
 	const locked = await isLocked();
-	const { id, origin, call, pubkey, compare, otherKey } = first;
+	const { id, origin, call, pubkey, compare, otherKey, incognito } = first;
 	const as = (await read('keys')).find(k => k.pubkey == pubkey)?.name || '';
-	return { locked, waiting: queue.length, request: { id, origin, call, as, pubkey, compare, otherKey, canRemember: isSecure(origin) && canRemember(call), sameSite: queue.filter(p => p.origin == origin).length } };
+	return { locked, waiting: queue.length, request: { id, origin, call, as, pubkey, compare, otherKey, canRemember: !incognito && isSecure(origin) && canRemember(call), sameSite: queue.filter(p => p.origin == origin).length } };
 };
 
 const settle = (item: Pending, how: (item: Pending) => void): void => {
@@ -83,11 +92,10 @@ const compareFirst = async (item: Pending): Promise<void> => {
 	let result: Compare = { state: 'failed', answered: 0, asked: 0 };
 	try {
 		const current = await readLatest(item.pubkey, [event.kind], (await read('settings')).relays, nameOf(event));
-		const counts = { answered: current.answered.length, asked: current.asked.length };
 		const before = current.events.get(event.kind);
-		result = current.sure
-			? { state: 'ready', ...counts, first: !before, older: !!before && event.created_at <= before.created_at, diff: compareEvents(event.kind, before, event) }
-			: { state: 'failed', ...counts };
+		result = current.trust(event.kind) == 'sure'
+			? { state: 'ready', heard: current.heard, first: !before, older: !!before && event.created_at <= before.created_at, ahead: !!before && before.created_at > now() + 600, diff: compareEvents(event.kind, before, event) }
+			: { state: 'failed', answered: current.heard.answered, asked: current.heard.asked };
 	} catch { /* said as not read */ }
 	item.compare = result;
 	await refresh();
@@ -105,22 +113,27 @@ const run = async (item: Pending): Promise<void> => {
 /** Resolves what no longer needs an answer and shows the next one. */
 const refresh = async (): Promise<void> => {
 	if (queue.length && !await isLocked()) {
-		for (const item of [...queue]) if (!item.otherKey && await isAllowed(item.origin, item.pubkey, item.call)) await run(item);
+		for (const item of [...queue]) if (!item.otherKey && !item.incognito && await isAllowed(item.origin, item.pubkey, item.call)) await run(item);
 		if (queue[0]) compareFirst(queue[0]);
 	}
 	if (!prompt) return;
 	const next = await view();
 	try { prompt.postMessage(next); } catch { /* it just closed */ }
-	if (!next.request) closeWindow();
+	// Another request could have come while this one was looked at.
+	if (!next.request && !queue.length) closeWindow();
 };
 
 const closeWindow = async (): Promise<void> => {
 	const id = windowId;
 	windowId = null;
 	if (id == null) return;
+	// Let go of it before the first wait. A request that comes while it closes goes to a new window.
+	prompt = null;
+	closing.add(id);
 	// Firefox doesn't tell when a window moves, so its place is also read here.
 	await api.windows.get(id).then(remember).catch(() => undefined);
 	await api.windows.remove(id).catch(() => undefined);
+	setTimeout(() => closing.delete(id), 10000);
 };
 
 const windowMoved = (moved: chrome.windows.Window): void => { if (moved.id != undefined && moved.id == windowId) remember(moved); };
@@ -136,18 +149,19 @@ const openWindow = async (): Promise<void> => {
 	if (!queue.length) closeWindow();
 };
 
-const isRefused = (origin: string): boolean => (refused.get(origin)?.until || 0) > Date.now();
+const isRefused = (origin: string): boolean => (refused[origin]?.until || 0) > Date.now();
 
 const noteRefusal = (origin: string, stop: boolean): void => {
-	const known = refused.get(origin);
-	const times = known && Date.now() - known.last < 60000 ? known.times + 1 : 1;
-	refused.set(origin, { times, last: Date.now(), until: stop || times >= 3 ? Date.now() + 60000 : 0 });
+	const recent = Object.fromEntries(Object.entries(refused).filter(([, { last }]) => Date.now() - last < 60000));
+	const times = (recent[origin]?.times || 0) + 1;
+	refused = { ...recent, [origin]: { times, last: Date.now(), until: stop || times >= 3 ? Date.now() + 60000 : 0 } };
+	note('refused', refused);
 };
 
-const askPerson = (port: chrome.runtime.Port, origin: string, pubkey: string, call: Call, otherKey = false): Promise<unknown> => new Promise((resolve, reject) => {
+const askPerson = (port: chrome.runtime.Port, origin: string, pubkey: string, call: Call, incognito: boolean, otherKey = false): Promise<unknown> => new Promise((resolve, reject) => {
 	if (isRefused(origin)) { reject(new Error('Rejected too many times. Wait a minute')); return; }
 	if (queue.length >= IN_TOTAL || queue.filter(p => p.origin == origin).length >= PER_SITE) { reject(new Error('Too many requests are waiting')); return; }
-	const item: Pending = { id: crypto.randomUUID(), origin, pubkey, call, compare: null, otherKey, port, resolve, reject };
+	const item: Pending = { id: crypto.randomUUID(), origin, pubkey, call, compare: null, otherKey, incognito, port, resolve, reject };
 	queue.push(item);
 	setTimeout(() => { if (queue.includes(item)) { settle(item, i => i.reject(new Error('Nobody answered the request'))); refresh(); } }, WAIT);
 	if (windowId == null) openWindow();
@@ -155,6 +169,8 @@ const askPerson = (port: chrome.runtime.Port, origin: string, pubkey: string, ca
 });
 
 const handle = async (port: chrome.runtime.Port, origin: string, method: unknown, params: unknown): Promise<unknown> => {
+	await remembered;
+	const incognito = port.sender?.tab?.incognito === true;
 	const checked = checkCall(method, params, now());
 	if ('error' in checked) throw new Error(checked.error);
 	const { call } = checked;
@@ -163,13 +179,13 @@ const handle = async (port: chrome.runtime.Port, origin: string, method: unknown
 	// A site never chooses the key. One that doesn't know which is in use must not find out from
 	// a quick error either, so it gets the same window and a no from the person.
 	if (call.method == 'signEvent' && call.pubkey && call.pubkey != pubkey) {
-		if (await isAllowed(origin, pubkey, { method: 'getPublicKey' })) throw new Error('The event is for a key that is not the one in use');
-		return askPerson(port, origin, pubkey, call, true);
+		if (!incognito && await isAllowed(origin, pubkey, { method: 'getPublicKey' })) throw new Error('The event is for a key that is not the one in use');
+		return askPerson(port, origin, pubkey, call, incognito, true);
 	}
-	if (await isAllowed(origin, pubkey, call) && (!needsSecret(call) || !await isLocked())) {
+	if (!incognito && await isAllowed(origin, pubkey, call) && (!needsSecret(call) || !await isLocked())) {
 		try { return await perform(pubkey, call); } catch { throw new Error('It could not be done'); }
 	}
-	return askPerson(port, origin, pubkey, call);
+	return askPerson(port, origin, pubkey, call, incognito);
 };
 
 /** The bridge of a web page. */
@@ -205,8 +221,8 @@ const answerPrompt = async (message: Record<string, unknown>): Promise<void> => 
 		if (needsSecret(item.call) && await isLocked()) { await refresh(); return; }
 		// Never signs over something that could not be read, whatever the window says.
 		if (item.call.method == 'signEvent' && needsCompare(item.call.event.kind) && item.compare?.state != 'ready') return;
-		refused.delete(item.origin);
-		await allow(item.origin, item.pubkey, item.call, Number(message.seconds) || 0);
+		if (refused[item.origin]) { delete refused[item.origin]; note('refused', refused); }
+		if (!item.incognito) await allow(item.origin, item.pubkey, item.call, Number(message.seconds) || 0);
 		await run(item);
 	}
 	await refresh();
@@ -226,9 +242,11 @@ const windowClosed = (id: number): void => {
 
 /** The signing window. Its messages also keep the background awake while someone decides. */
 const promptPort = (port: chrome.runtime.Port): void => {
+	const own = port.sender?.tab?.windowId;
+	if (own != undefined && closing.has(own)) { port.disconnect(); return; }
 	prompt?.disconnect();
 	prompt = port;
-	port.onMessage.addListener((message: unknown) => { if (isObject(message) && message.answer) answerPrompt(message); });
+	port.onMessage.addListener((message: unknown) => { if (prompt == port && isObject(message) && message.answer) answerPrompt(message); });
 	port.onDisconnect.addListener(() => {
 		if (prompt != port) return;
 		prompt = null;
@@ -246,4 +264,4 @@ const dropKey = async (pubkey: unknown): Promise<void> => {
 
 onLock.add(() => { refresh(); });
 
-export { dropKey, pagePort, promptPort, refresh, windowClosed, windowMoved };
+export { dropKey, forgetRelays, pagePort, promptPort, refresh, windowClosed, windowMoved };

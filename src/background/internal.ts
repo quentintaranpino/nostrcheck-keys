@@ -3,7 +3,7 @@ import { isObject } from '../shared/validate';
 import { addressState } from './nip05';
 import * as grants from './grants';
 import * as identity from './identity';
-import { dropKey, refresh } from './requests';
+import { dropKey, forgetRelays, refresh } from './requests';
 import { read, saveSettings } from './store';
 import * as vault from './vault';
 
@@ -32,7 +32,7 @@ const HANDLERS: Record<string, Handler> = {
 	identity: needsOpen(identity.load),
 	address: needsOpen(async ({ address }) => addressState(String(address ?? ''), await read('active'))),
 	review: needsOpen(input => identity.review(input.what == 'servers' ? 'servers' : 'relays', input)),
-	publish: needsOpen(({ token }) => identity.publishPlan(token)),
+	publish: needsOpen(async ({ token }) => { try { return await identity.publishPlan(token); } finally { forgetRelays(); } }),
 };
 
 const internal = async (message: unknown): Promise<unknown> => {

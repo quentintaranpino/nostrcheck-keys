@@ -9,10 +9,10 @@ import { bytesToHex, hexToBytes } from 'nostr-tools/utils';
 import { plain } from '../shared/text';
 import type { AppState, StoredKey } from '../shared/types';
 import { api } from './api';
-import { MAX_LOG_N, MIN_PASSWORD, costOf, open, seal } from './sealed';
-import { change, read } from './store';
+import { MAX_LOG_N, MIN_PASSWORD, costOf, isWhole, open, seal } from './sealed';
+import { change, changeAll, read } from './store';
 
-interface Session { secrets: Record<string, string>; used: number }
+interface Session { secrets: Record<string, string> }
 
 const ALARM = 'lock';
 const MAX_KEYS = 30;
@@ -20,8 +20,13 @@ const WRONG = 'That is not the password.';
 
 const onLock = new Set<() => void>();
 
+// Goes up each time it locks, so that what began before doesn't open it again when it ends.
+let locks = 0;
+
 const lock = async (): Promise<void> => {
+	locks++;
 	await api.storage.session.remove('session');
+	await api.storage.session.remove('used');
 	await api.alarms.clear(ALARM);
 	for (const tell of onLock) tell();
 };
@@ -30,22 +35,30 @@ const lock = async (): Promise<void> => {
 const session = async (): Promise<Session | null> => {
 	const { session: found } = await api.storage.session.get('session') as { session?: Session };
 	if (!found) return null;
-	const idle = Date.now() - found.used;
+	const { used = 0 } = await api.storage.session.get('used') as { used?: number };
+	const idle = Date.now() - used;
 	if (idle >= 0 && idle < (await read('settings')).lockMinutes * 60000) return found;
 	await lock();
 	return null;
 };
 
-const keep = async (secrets: Record<string, string>): Promise<void> => {
+/** The time goes apart from the secrets, so that writing it never brings them back. */
+const stamp = async (): Promise<void> => {
 	const used = Date.now();
-	await api.storage.session.set({ session: { secrets, used } });
+	await api.storage.session.set({ used });
 	await api.alarms.create(ALARM, { when: used + (await read('settings')).lockMinutes * 60000 + 500 });
+};
+
+/** Opens the vault with these secrets, unless it was locked after `since`. */
+const keep = async (secrets: Record<string, string>, since: number): Promise<void> => {
+	if (since != locks) return;
+	await api.storage.session.set({ session: { secrets }, used: Date.now() });
+	await stamp();
 };
 
 /** The person did something, so the time to lock starts again. What sites do doesn't count. */
 const touch = async (): Promise<void> => {
-	const found = await session();
-	if (found) await keep(found.secrets);
+	if (await session()) await stamp();
 };
 
 const isLocked = async (): Promise<boolean> => await session() == null;
@@ -58,29 +71,36 @@ const find = async (pubkey: unknown): Promise<StoredKey> => {
 
 /** The secret of a key with the password typed again. The caller wipes it. */
 const openWith = async (pubkey: unknown, password: unknown): Promise<Uint8Array> => {
-	const secret = open((await find(pubkey)).ncryptsec, String(password ?? ''));
+	const { ncryptsec } = await find(pubkey);
+	if (!isWhole(ncryptsec)) throw new Error('The stored copy of this key is damaged. Import it again from the copy you saved.');
+	const secret = open(ncryptsec, String(password ?? ''));
 	if (!secret) throw new Error(WRONG);
 	return secret;
 };
 
 const unlock = async (password: unknown): Promise<void> => {
+	const since = locks;
 	const keys = await read('keys');
 	if (!keys.length) throw new Error('There are no keys yet.');
 	const secrets: Record<string, string> = {};
-	for (const key of keys) {
+	// A damaged copy is left out, so it doesn't close the way to the others.
+	const whole = keys.filter(key => isWhole(key.ncryptsec));
+	for (const key of whole) {
 		const secret = open(key.ncryptsec, String(password ?? ''));
 		if (!secret) throw new Error(WRONG);
-		if (getPublicKey(secret) != key.pubkey) throw new Error(`The stored copy of ${key.name} is damaged.`);
-		secrets[key.pubkey] = bytesToHex(secret);
+		if (getPublicKey(secret) == key.pubkey) secrets[key.pubkey] = bytesToHex(secret);
 		secret.fill(0);
 	}
-	await keep(secrets);
+	if (!Object.keys(secrets).length) throw new Error('The stored copies are damaged. Remove the extension and import your keys from the copies you saved.');
+	await keep(secrets, since);
 };
 
 /** Runs `use` with the secret of an open vault and wipes that copy afterwards. */
 const withSecret = async <T>(pubkey: string, use: (secret: Uint8Array) => T): Promise<T> => {
-	const hex = (await session())?.secrets[pubkey];
-	if (!hex) throw new Error('The keys are locked');
+	const opened = await session();
+	if (!opened) throw new Error('The keys are locked');
+	const hex = opened.secrets[pubkey];
+	if (!hex) throw new Error('The stored copy of this key is damaged');
 	const secret = hexToBytes(hex);
 	try { return use(secret); } finally { secret.fill(0); }
 };
@@ -89,23 +109,25 @@ const cleanName = (value: unknown, fallback: string): string => plain(value, 40)
 
 const add = async (secret: Uint8Array, name: unknown, password: unknown, safety: 0 | 1 | 2, backedUp: boolean): Promise<void> => {
 	const word = String(password ?? '');
+	const since = locks;
 	const opened = await session();
 	const pubkey = getPublicKey(secret);
-	await change('keys', keys => {
+	await changeAll(({ keys }) => {
 		if (keys.length && !opened) throw new Error('Unlock first.');
 		if (keys.length >= MAX_KEYS) throw new Error(`${MAX_KEYS} keys at most.`);
 		if (keys.some(k => k.pubkey == pubkey)) throw new Error('That key is already here.');
 		if (!keys.length && word.length < MIN_PASSWORD) throw new Error(`Use ${MIN_PASSWORD} characters or more.`);
 		// One password opens all of them, so a new one has to use the same.
 		if (keys.length) {
-			const known = open(keys[0].ncryptsec, word);
+			const known = open((keys.find(k => isWhole(k.ncryptsec)) || keys[0]).ncryptsec, word);
 			if (!known) throw new Error(WRONG);
 			known.fill(0);
 		}
-		return [...keys, { pubkey, name: cleanName(name, `Key ${keys.length + 1}`), ncryptsec: seal(secret, word, safety), backedUp, createdAt: Date.now() }];
+		return { active: pubkey, keys: [...keys, { pubkey, name: cleanName(name, `Key ${keys.length + 1}`), ncryptsec: seal(secret, word, safety), backedUp, createdAt: Date.now() }] };
 	});
-	await change('active', () => pubkey);
-	await keep({ ...opened?.secrets, [pubkey]: bytesToHex(secret) });
+	// Read again, because another key could have come or gone while this one was encrypted.
+	const current = await session();
+	if (current || !opened) await keep({ ...current?.secrets, [pubkey]: bytesToHex(secret) }, since);
 	secret.fill(0);
 };
 
@@ -146,15 +168,16 @@ const use = async (pubkey: unknown): Promise<void> => {
 };
 
 const remove = async (pubkey: unknown): Promise<void> => {
+	const since = locks;
 	const key = await find(pubkey);
-	const opened = await session();
-	if (!opened) throw new Error('Unlock first.');
-	const left = await change('keys', keys => keys.filter(k => k.pubkey != key.pubkey));
-	await change('active', active => active == key.pubkey ? left[0]?.pubkey || '' : active);
-	await change('grants', grants => grants.filter(g => g.pubkey != key.pubkey));
-	delete opened.secrets[key.pubkey];
-	if (left.length) await keep(opened.secrets);
-	else await lock();
+	if (await isLocked()) throw new Error('Unlock first.');
+	const { keys: left = [] } = await changeAll(({ keys, active, grants }) => {
+		const others = keys.filter(k => k.pubkey != key.pubkey);
+		return { keys: others, active: active == key.pubkey ? others[0]?.pubkey || '' : active, grants: grants.filter(g => g.pubkey != key.pubkey) };
+	});
+	if (!left.length) { await lock(); return; }
+	const { [key.pubkey]: _, ...secrets } = (await session())?.secrets || {};
+	if (Object.keys(secrets).length) await keep(secrets, since);
 };
 
 const reveal = async (pubkey: unknown, password: unknown): Promise<string> => {
@@ -170,11 +193,14 @@ const exportKey = async (pubkey: unknown, password: unknown, filePassword: unkno
 	try { return seal(secret, word, 2); } finally { secret.fill(0); }
 };
 
-const state = async (): Promise<AppState> => ({
-	locked: await isLocked(),
-	keys: (await read('keys')).map(({ pubkey, name, backedUp, createdAt }) => ({ pubkey, name, backedUp, createdAt })),
-	active: await read('active'),
-	settings: await read('settings'),
-});
+const state = async (): Promise<AppState> => {
+	const opened = await session();
+	return {
+		locked: !opened,
+		keys: (await read('keys')).map(({ pubkey, name, backedUp, createdAt }) => ({ pubkey, name, backedUp, createdAt, damaged: !!opened && !opened.secrets[pubkey] })),
+		active: await read('active'),
+		settings: await read('settings'),
+	};
+};
 
 export { ALARM, create, exportKey, find, importKey, isLocked, lock, markSaved, onLock, remove, rename, reveal, session, state, touch, unlock, use, withSecret };

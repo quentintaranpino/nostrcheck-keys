@@ -1,11 +1,11 @@
 /** The signing window. It shows one request at a time and sends back the answer. */
 import { render } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { describe } from '../shared/describe';
 import { kindName } from '../shared/kinds';
 import { plain, shortNpub } from '../shared/text';
 import type { PromptRequest, PromptView } from '../shared/types';
-import { Changes, Top, Unlock, api } from './parts';
+import { Changes, Doubt, Long, Top, Unlock, api } from './parts';
 
 const TIMES: [number, string][] = [[0, 'Only this time'], [3600, 'For one hour'], [86400, 'For one day'], [30 * 86400, 'For 30 days']];
 // A window that has just changed must not take a click meant for what was there before.
@@ -26,9 +26,10 @@ const Request = ({ request, waiting }: { request: PromptRequest; waiting: number
 		setReady(false);
 		const timer = setTimeout(() => setReady(true), PAUSE);
 		return () => clearTimeout(timer);
-	}, [compare?.state]);
+	// The line about what waits moves the answers when it comes or goes, so the pause begins again.
+	}, [compare?.state, waiting > 1]);
 
-	const { title, hint, facts, body, warnings } = describe(call, origin, Math.floor(Date.now() / 1000));
+	const { title, hint, facts, body, warnings } = useMemo(() => describe(call, origin, Math.floor(Date.now() / 1000)), [id]);
 	const url = new URL(origin);
 	const isLocal = ['localhost', '127.0.0.1'].includes(url.hostname);
 	const event = call.method == 'signEvent' ? call.event : null;
@@ -43,7 +44,7 @@ const Request = ({ request, waiting }: { request: PromptRequest; waiting: number
 			{otherKey && <div class="note danger"><p>The site expects another key, not the one in use. It can't be signed with {request.as}. Reject it, and change the key if you want to go on.</p></div>}
 			{warnings.map(text => <div class="note danger" key={text}><p>{text}</p></div>)}
 			{facts.length > 0 && <dl class="facts">{facts.map(([name, value]) => <><dt>{name}</dt><dd>{value}</dd></>)}</dl>}
-			{body && <div class="quote" dir="auto">{body}</div>}
+			{body && <Long text={body} step={5000} />}
 			{compare?.state == 'reading' && <p role="status">Reading your current copy from your relays…</p>}
 			{compare?.state == 'failed' && <>
 				<div class="note danger" role="alert"><p>Your current copy could not be read, so what would be lost is not known. It can't be signed like this.</p><button type="button" class="btn sm" onClick={() => answer('retry')}>Try again</button></div>
@@ -53,11 +54,12 @@ const Request = ({ request, waiting }: { request: PromptRequest; waiting: number
 				{compare.first && <p>You have none yet, so this would be the first.</p>}
 				{compare.diff.warning && <div class="note danger"><p>{compare.diff.warning}</p></div>}
 				<Changes diff={compare.diff} />
-				{compare.older && <div class="note"><p>It is not newer than your current copy, so relays will probably ignore it.</p></div>}
-				<p class="hint">Compared with your current copy, read from {compare.answered} of {compare.asked} relays. Lists and profiles are asked every time.</p>
+				<Doubt heard={compare.heard} />
+				{compare.older && <div class="note"><p>{compare.ahead ? 'Your current copy is dated in the future, so relays will probably ignore this one until then.' : 'It is not newer than your current copy, so relays will probably ignore it.'}</p></div>}
+				<p class="hint">Compared with your current copy, read from {compare.heard.answered} of {compare.heard.asked} relays. Lists and profiles are asked every time.</p>
 			</>}
 			{event && <button type="button" class="btn sm start" aria-expanded={full} onClick={() => setFull(!full)}>{full ? 'Hide the full event' : 'Show the full event'}</button>}
-			{event && full && <pre class="quote" tabIndex={0}>{plain(JSON.stringify({ ...event, pubkey: request.pubkey }, null, 2), 100000)}</pre>}
+			{event && full && <Long text={plain(JSON.stringify({ ...event, pubkey: request.pubkey }, null, 2), Infinity)} step={100000} code />}
 		</main>
 		<footer class="foot">
 			{request.canRemember && !otherKey && <div class="field">

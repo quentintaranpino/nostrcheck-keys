@@ -2,7 +2,8 @@
 (() => {
 	const ASK = 'nostrcheck-keys-ask';
 	const REPLY = 'nostrcheck-keys-reply';
-	if (window.location.origin == 'null' || 'nostr' in window) return;
+	// The location keeps its address in a page without an origin of its own.
+	if (window.origin == 'null' || 'nostr' in window) return;
 
 	const waiting = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
 	window.addEventListener('message', event => {

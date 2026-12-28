@@ -57,3 +57,13 @@ test('nothing is remembered without a secure connection', async () => {
 	await allow('http://localhost:3000', A, sign(1), 3600);
 	expect(await isAllowed('http://localhost:3000', A, sign(1))).toBe(true);
 });
+
+test('a clock set back does not make a permission last longer', async () => {
+	await allow(SITE, A, { method: 'getPublicKey' }, 3600);
+	vi.useFakeTimers({ now: Date.now() - 10 * 86400000, toFake: ['Date'] });
+	expect(await isAllowed(SITE, A, { method: 'getPublicKey' })).toBe(false);
+	vi.useRealTimers();
+	// One from before the date it was given was kept.
+	await chrome.storage.local.set({ grants: [{ origin: SITE, pubkey: A, what: 'key', expires: Math.floor(Date.now() / 1000) + 200 * 86400 }] });
+	expect(await isAllowed(SITE, A, { method: 'getPublicKey' })).toBe(false);
+});

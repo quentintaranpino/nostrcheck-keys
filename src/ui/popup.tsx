@@ -51,7 +51,7 @@ const App = () => {
 	if (state.locked) return <>
 		<Top title="nostrcheck keys"><span>Locked</span></Top>
 		<main class="body center">
-			<Unlock count={state.keys.length} onOpen={reload} />
+			<Unlock keys={state.keys.length} onOpen={reload} />
 			<p class="hint">It locks again after {state.settings.lockMinutes} minutes without use, and when the browser closes.</p>
 		</main>
 	</>;

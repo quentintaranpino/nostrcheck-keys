@@ -5,6 +5,8 @@ import type { Call, Template } from './types';
 const MAX_EVENT = 1024 * 1024;
 const MAX_TAGS = 20000;
 const MAX_TEXT = 256 * 1024;
+// The most that NIP-44 can carry, in bytes.
+const MAX_NIP44 = 65535;
 
 type Checked = { call: Call } | { error: string };
 interface Sender { id?: string; url?: string; origin?: string; frameId?: number; tab?: unknown }
@@ -52,6 +54,8 @@ const checkCall = (method: unknown, params: unknown, now: number): Checked => {
 			const [peer, text] = args;
 			if (!isHexKey(peer)) return { error: 'The other public key is not valid' };
 			if (typeof text != 'string' || text.length > MAX_TEXT) return { error: 'The text is not valid' };
+			// Said now, and not after the person has approved it.
+			if (method == 'nip44.encrypt' && (!text || new TextEncoder().encode(text).length > MAX_NIP44)) return { error: 'NIP-44 takes from 1 to 65535 bytes of text' };
 			return { call: { method, peer, text } };
 		}
 		default:

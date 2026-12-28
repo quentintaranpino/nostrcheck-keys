@@ -16,7 +16,7 @@ const event = () => { const all = new Set<unknown>(); return { addListener: (f: 
 const fake = {
 	storage: { local: area(), session: area() },
 	alarms: { create: async () => undefined, clear: async () => true, onAlarm: event() },
-	windows: { create: async () => ({ id: 1 }), remove: async () => undefined, getAll: async () => [], getLastFocused: async () => ({}), onRemoved: event() },
+	windows: { create: async () => ({ id: 1 }), get: async (id: number) => ({ id }), remove: async () => undefined, getAll: async () => [], getLastFocused: async () => ({}), onRemoved: event() },
 	runtime: { id: 'own-id', getURL: (path: string) => `chrome-extension://own-id/${path}`, sendMessage: async () => undefined },
 };
 Object.assign(globalThis, { chrome: fake, WebSocket: undefined, fetch: () => { throw new Error('No network in the tests'); } });

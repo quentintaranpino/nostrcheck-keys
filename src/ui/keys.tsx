@@ -56,7 +56,8 @@ const KeyForm = ({ first, onDone }: { first?: boolean; onDone: () => void }) => 
 	</>;
 };
 
-const SaveCopy = ({ item, onDone, onCancel }: { item: KeyInfo; onDone: (file: string) => void; onCancel: () => void }) => {
+const SaveCopy = ({ item, onDone, onCancel }: { item: KeyInfo; onDone: (text: string) => void; onCancel: () => void }) => {
+	const [saved, setSaved] = useState(false);
 	const [password, setPassword] = useState('');
 	const [another, setAnother] = useState(false);
 	const [filePassword, setFilePassword] = useState('');
@@ -70,15 +71,20 @@ const SaveCopy = ({ item, onDone, onCancel }: { item: KeyInfo; onDone: (file: st
 		run(async () => {
 			if (another && filePassword != again) throw new Error('The two passwords for the file are not the same.');
 			const text = await call<string>('key.export', { pubkey: item.pubkey, password, filePassword: another ? filePassword : password });
-			await call('key.saved', { pubkey: item.pubkey });
 			const link = document.createElement('a');
 			// A data address goes on if the popup closes while the browser asks where to save it.
 			link.href = `data:text/plain,${text}%0A`;
 			link.download = file;
 			link.click();
-			onDone(file);
+			setSaved(true);
 		});
 	};
+	// The browser doesn't tell whether the file was kept, so the person says it.
+	if (saved) return <div class="stack">
+		<div class="tight"><h1>Did you keep the file?</h1><p class="hint">It goes to your browser's downloads folder as <span class="mono nowrap">{file}</span></p></div>
+		<Problem text={error} />
+		<div class="actions"><button type="button" class="btn wide" onClick={() => onDone('The copy was not kept. Save it again when you can.')}>No</button><button type="button" class="btn primary wide" disabled={busy} onClick={() => run(async () => { await call('key.saved', { pubkey: item.pubkey }); onDone(`Saved as ${file}. Keep it where you will find it.`); })}>Yes, I have it</button></div>
+	</div>;
 	return <form class="stack" onSubmit={submit}>
 		<div class="tight"><h1>Save a copy of {item.name}</h1><p class="hint">A protected file (ncryptsec). Any Nostr app that reads that format can open it.</p></div>
 		<Field label="Your password" value={password} onInput={setPassword} secret focus hint="The one you unlock with." />
@@ -149,7 +155,7 @@ const KeysTab = ({ state, reload, add }: { state: AppState; reload: () => Promis
 	const item = state.keys.find(k => k.pubkey == chosen) || state.keys[0];
 	const done = async (text = ''): Promise<void> => { await reload(); setDoing(''); setSaid(text); };
 	const cancel = (): void => setDoing('');
-	if (doing == 'save') return <SaveCopy item={item} onDone={file => done(`Saved as ${file} in your browser's downloads folder. If you cancelled it, save it again.`)} onCancel={cancel} />;
+	if (doing == 'save') return <SaveCopy item={item} onDone={done} onCancel={cancel} />;
 	if (doing == 'show') return <Reveal item={item} onDone={cancel} />;
 	if (doing == 'remove') return <Remove item={item} onDone={() => done()} onCancel={cancel} />;
 	if (doing == 'rename') return <Rename item={item} onDone={() => done()} onCancel={cancel} />;
@@ -157,14 +163,16 @@ const KeysTab = ({ state, reload, add }: { state: AppState; reload: () => Promis
 		<ul>{state.keys.map(key => <li key={key.pubkey}><button type="button" class="row" aria-pressed={key.pubkey == item.pubkey} onClick={() => { setChosen(key.pubkey); setSaid(''); }}>
 			<Avatar name={key.name} small />
 			<span class="grow"><span>{key.name} {key.pubkey == state.active && <span class="chip">In use</span>}</span><span class="mono">{shortNpub(key.pubkey)}</span></span>
-			<span class={`state ${key.backedUp ? 'ok' : 'warn'}`}>{key.backedUp ? 'Backed up' : 'No backup'}</span>
+			<span class={`state ${key.damaged ? 'bad' : key.backedUp ? 'ok' : 'warn'}`}>{key.damaged ? 'Damaged' : key.backedUp ? 'Backed up' : 'No backup'}</span>
 		</button></li>)}</ul>
 		<div role="status">{said && <div class="note done"><p>{said}</p></div>}</div>
+		{item.damaged && <div class="note danger"><p>The stored copy of {item.name} is damaged and can't be opened. Remove it, and import the key again from the copy you saved.</p></div>}
 		<div class="tight">
 			<h2>{item.name}</h2>
 			<div class="actions">
 				{item.pubkey != state.active && <button type="button" class="btn sm" onClick={async () => { await call('key.use', { pubkey: item.pubkey }); await reload(); }}>Use this key</button>}
 				<button type="button" class="btn sm" onClick={() => setDoing('rename')}>Rename</button>
+				{!item.backedUp && !item.damaged && <button type="button" class="btn sm" onClick={async () => { await call('key.saved', { pubkey: item.pubkey }); await reload(); }}>I have a copy</button>}
 				<button type="button" class="btn sm" onClick={() => setDoing('show')}>Show the private key</button>
 				<button type="button" class="btn sm risky" onClick={() => setDoing('remove')}>Remove</button>
 			</div>

@@ -99,3 +99,46 @@ test('a key in hex', async () => {
 	expect(await vault.reveal(key.pubkey, PASSWORD)).toBe(nsecEncode(secret));
 	for (const bad of ['0'.repeat(64), 'f'.repeat(64), 'a'.repeat(63), 'g'.repeat(64)]) await expect(vault.importKey(bad, '', 'Bad', PASSWORD)).rejects.toThrow('not a private key');
 });
+
+test('locking wins over whatever was half done', async () => {
+	await vault.create('Test', PASSWORD);
+	for (const work of [vault.touch, () => vault.unlock(PASSWORD), () => vault.create('Another', PASSWORD).catch(() => undefined)]) {
+		for (let steps = 0; steps < 14; steps += work == vault.touch ? 1 : 3) {
+			if (await vault.isLocked()) await vault.unlock(PASSWORD);
+			const running = work();
+			for (let i = 0; i < steps; i++) await null;
+			await vault.lock();
+			await running;
+			expect(await vault.isLocked()).toBe(true);
+			for (const { pubkey, name } of (await read('keys')).slice(1)) if (name == 'Another') { await vault.unlock(PASSWORD); await vault.remove(pubkey); }
+		}
+	}
+}, 60000);
+
+test('a damaged copy does not close the way to the others', async () => {
+	await vault.create('One', PASSWORD);
+	await vault.create('Two', PASSWORD);
+	const keys = await read('keys');
+	const [bad, good] = keys;
+	bad.ncryptsec = bad.ncryptsec.slice(0, -1) + (bad.ncryptsec.endsWith('q') ? 'p' : 'q');
+	await chrome.storage.local.set({ keys });
+	await vault.lock();
+	await expect(vault.unlock('not the password')).rejects.toThrow('not the password');
+	await vault.unlock(PASSWORD);
+	expect((await vault.state()).keys.map(k => k.damaged)).toEqual([true, false]);
+	expect(await vault.withSecret(good.pubkey, getPublicKey)).toBe(good.pubkey);
+	await expect(vault.exportKey(bad.pubkey, PASSWORD, 'password of the file')).rejects.toThrow('damaged');
+	await vault.create('Three', PASSWORD);
+	await vault.remove(bad.pubkey);
+	expect(await vault.isLocked()).toBe(false);
+	expect(await read('keys')).toHaveLength(2);
+});
+
+test('the key, the one in use and the permissions go in one write', async () => {
+	await vault.create('One', PASSWORD);
+	const set = vi.spyOn(chrome.storage.local, 'set');
+	await vault.remove(await read('active'));
+	expect(set).toHaveBeenCalledTimes(1);
+	expect(set).toHaveBeenCalledWith({ keys: [], active: '', grants: [] });
+	set.mockRestore();
+});

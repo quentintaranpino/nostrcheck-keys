@@ -1,8 +1,9 @@
 /** Pieces shared by the popup and the signing window. Preact writes all outside text as text, never as HTML. */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
-import { plain } from '../shared/text';
-import type { Diff } from '../shared/types';
+import { count, plain } from '../shared/text';
+import { isSame } from '../shared/diff';
+import type { Diff, Heard } from '../shared/types';
 
 const api: typeof chrome = (globalThis as unknown as { browser?: typeof chrome }).browser ?? globalThis.chrome;
 
@@ -57,7 +58,7 @@ const Field = ({ label, value, onInput, secret, fresh, mono, focus, placeholder,
 	</div>;
 };
 
-const Unlock = ({ count, onOpen }: { count?: number; onOpen: () => void }) => {
+const Unlock = ({ keys, onOpen }: { keys?: number; onOpen: () => void }) => {
 	const [password, setPassword] = useState('');
 	const { busy, error, run } = useTask();
 	const submit = (event: Event): void => {
@@ -65,7 +66,7 @@ const Unlock = ({ count, onOpen }: { count?: number; onOpen: () => void }) => {
 		run(async () => { await call('unlock', { password }); setPassword(''); onOpen(); });
 	};
 	return <>
-		{count != undefined && <div class="tight"><h1>{count == 1 ? '1 key' : `${count} keys`} in this browser</h1><p class="hint">Encrypted on this device. No server has {count == 1 ? 'it' : 'them'}.</p></div>}
+		{keys != undefined && <div class="tight"><h1>{count(keys, 'key')} in this browser</h1><p class="hint">Encrypted on this device. No server has {keys == 1 ? 'it' : 'them'}.</p></div>}
 		<form class="stack" onSubmit={submit}>
 			<Field label="Password" value={password} onInput={setPassword} secret focus />
 			<Problem text={error} />
@@ -80,9 +81,24 @@ const Changes = ({ diff }: { diff: Diff }) => <ul class="diff">
 	{diff.kept > 0 && <li><span class="sign" aria-hidden="true">=</span><span>Keeps {diff.kept.toLocaleString('en')}</span></li>}
 	{diff.items.map((item, i) => <li key={i} class={SIGNS[item.sign][0]}><span class="sign" aria-label={SIGNS[item.sign][1]} role="img">{item.sign == '-' ? '−' : item.sign}</span><span class="mono">{plain(item.label)}{item.detail && ` · ${plain(item.detail)}`}</span></li>)}
 	{diff.more > 0 && <li><span class="sign" aria-hidden="true">…</span><span>And {diff.more.toLocaleString('en')} more</span></li>}
-	{diff.hidden == 'changed' && <li class="mod"><span class="sign" aria-hidden="true">~</span><span>The private part of the list changes</span></li>}
-	{diff.hidden == 'removed' && <li class="del"><span class="sign" aria-hidden="true">−</span><span>The private part of the list</span></li>}
-	{!diff.added && !diff.removed && !diff.changed && !diff.hidden && !diff.items.length && <li><span class="sign" aria-hidden="true">=</span><span>Nothing changes</span></li>}
+	{diff.hidden == 'added' && <li class="add"><span class="sign" aria-hidden="true">+</span><span>{diff.part}</span></li>}
+	{diff.hidden == 'changed' && <li class="mod"><span class="sign" aria-hidden="true">~</span><span>{diff.part} changes</span></li>}
+	{diff.hidden == 'removed' && <li class="del"><span class="sign" aria-hidden="true">−</span><span>{diff.part}</span></li>}
+	{isSame(diff) && (diff.same ? <li><span class="sign" aria-hidden="true">=</span><span>Nothing changes</span></li> : <li class="mod"><span class="sign" aria-hidden="true">~</span><span>Only the order or the way it is written changes, or it is empty</span></li>)}
 </ul>;
 
-export { Avatar, Changes, Field, Problem, Top, Unlock, api, call, useTask };
+/** Said when a newer copy could be where nobody answered. */
+const Doubt = ({ heard }: { heard: Heard }) => heard.weak ? <div class="note danger"><p>{heard.ownAsked ? `${heard.ownAnswered ? `Only ${heard.ownAnswered}` : 'None'} of your own ${count(heard.ownAsked, 'relay')} answered.` : `Only ${heard.answered} of ${count(heard.asked, 'relay')} answered.`} The others could have a newer copy, and what is only there would be lost.</p></div> : null;
+
+/** Long text, whole if the person asks for it. What is not shown yet is said with its size. */
+const Long = ({ text, step, code }: { text: string; step: number; code?: boolean }) => {
+	const [max, setMax] = useState(step);
+	const left = text.length - max;
+	const shown = left > 0 ? text.slice(0, max) : text;
+	return <>
+		{code ? <pre class="quote" tabIndex={0}>{shown}</pre> : <div class="quote" dir="auto">{shown}</div>}
+		{left > 0 && <div class="note"><p>{count(left, 'character')} more {left == 1 ? 'is' : 'are'} not shown here.</p><button type="button" class="btn sm" onClick={() => setMax(max + Math.max(step, 100000))}>Show more</button></div>}
+	</>;
+};
+
+export { Avatar, Changes, Doubt, Field, Long, Problem, Top, Unlock, api, call, useTask };

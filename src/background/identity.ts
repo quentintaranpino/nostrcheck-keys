@@ -7,14 +7,17 @@ import type { Identity, NostrEvent, Published, RelayEntry, Review, ReviewPart } 
 import { isObject } from '../shared/validate';
 import { now } from './api';
 import { publish, readLatest, type Current } from './relays';
-import { read } from './store';
+import { note, read, recall } from './store';
 import { withSecret } from './vault';
 
 const LISTS = [10002, 10050, 10063];
-const NOT_SURE = 'Not enough of your relays answered, so nothing was changed. Try again in a moment.';
+// Further than this, the date of a copy is not a clock that is a little off.
+const AHEAD = 600;
+const NOT_SURE = 'Not enough relays answered, so nothing was changed. Try again in a moment.';
 
+// Kept in the session, because someone can take longer to read it than the background stays awake.
 interface Plan { token: string; pubkey: string; until: number; parts: { kind: number; next: Next; before?: NostrEvent }[]; relays: string[] }
-let plan: Plan | null = null;
+let taken = '';
 
 const activeKey = async (): Promise<string> => {
 	const pubkey = await read('active');
@@ -24,11 +27,11 @@ const activeKey = async (): Promise<string> => {
 
 const load = async (): Promise<Identity> => {
 	const current = await readLatest(await activeKey(), [0, ...LISTS], (await read('settings')).relays);
-	const { events, own, answered } = current;
+	const { events, heard, quiet, trust } = current;
 	const profile = readProfile(events.get(0));
 	return {
-		sure: current.sure, answered: answered.length, asked: current.asked.length,
-		ownAsked: own.length, ownAnswered: own.filter(url => answered.includes(url)).length,
+		sure: trust(0, ...LISTS) == 'sure', trust: { relays: trust(10002, 10050), servers: trust(10063) }, quiet,
+		answered: heard.answered, asked: heard.asked, ownAsked: heard.ownAsked, ownAnswered: heard.ownAnswered,
 		name: plain(profile.name, 60), address: plain(profile.address, 200), picture: profile.picture,
 		relays: readRelays(events.get(10002), events.get(10050)), servers: readServers(events.get(10063)),
 		versions: Object.fromEntries([...events].map(([kind, event]) => [kind, event.id])),
@@ -55,18 +58,17 @@ const review = async (what: string, input: Record<string, unknown>): Promise<Rev
 	const pubkey = await activeKey();
 	const kinds = what == 'servers' ? [10063] : [10002, 10050];
 	const current = await readLatest(pubkey, kinds, (await read('settings')).relays);
-	if (!current.sure) throw new Error(NOT_SURE);
+	const trust = current.trust(...kinds);
+	// With the relays of the person silent, only the person can decide to go on. Dead relays could never be taken off otherwise.
+	if (trust == 'no' || trust == 'partly' && input.accepted !== true) throw new Error(NOT_SURE);
 	const versions = isObject(input.versions) ? input.versions : {};
 	if (kinds.some(kind => (current.events.get(kind)?.id || '') != (versions[kind] || ''))) throw new Error('Your list changed in another app. Load it again before you change it.');
 	const parts = plans(what, input, current);
 	const review: ReviewPart[] = [];
 	const changed = parts.filter(({ kind, next, before }) => {
 		const diff = compareEvents(kind, before, next);
-		// The order of file servers matters, and a diff by entry doesn't see it.
-		const moved = kind == 10063 && !!before && isSame(diff) && readServers(before).join() != readServers({ ...before, ...next }).join();
-		if (isSame(diff) && !moved) return false;
-		if (moved) diff.items = [{ sign: '~', label: readServers({ ...before!, ...next })[0], detail: 'New order. Apps upload to the first one' }];
-		review.push({ kind, first: !before, diff });
+		if (isSame(diff)) return false;
+		review.push({ kind, first: !before, ahead: !!before && before.created_at > now() + AHEAD, diff });
 		return true;
 	});
 	if (!changed.length) throw new Error('Nothing has changed.');
@@ -74,21 +76,23 @@ const review = async (what: string, input: Record<string, unknown>): Promise<Rev
 	const local = review.flatMap(p => p.diff.items).find(i => i.sign == '+' && /^(wss?|https?):/.test(i.label) && !isPublic(i.label));
 	if (local) throw new Error(`${local.label} only works on this computer or network, so it can't go on a public list.`);
 	const written = what == 'relays' ? readEntries(input.relays).filter(r => r.write).map(r => r.url) : [];
-	plan = { token: crypto.randomUUID(), pubkey, until: Date.now() + 120000, parts: changed, relays: [...new Set([...written, ...current.relays])] };
-	return { token: plan.token, parts: review, answered: current.answered.length, asked: current.asked.length };
+	const plan: Plan = { token: crypto.randomUUID(), pubkey, until: Date.now() + 120000, parts: changed, relays: [...new Set([...written, ...current.relays])] };
+	await note('plan', plan);
+	return { token: plan.token, parts: review, heard: current.heard };
 };
 
 /** Signs and publishes what was just reviewed. */
 const publishPlan = async (token: unknown): Promise<Published[]> => {
-	const chosen = plan;
-	plan = null;
-	if (!chosen || chosen.token != token || chosen.until < Date.now() || chosen.pubkey != await activeKey()) throw new Error('Too much time has passed. Review the change again.');
+	const chosen = await recall<Plan | null>('plan');
+	if (!chosen || taken == chosen.token || chosen.token != token || chosen.until < Date.now() || chosen.pubkey != await activeKey()) throw new Error('Too much time has passed. Review the change again.');
+	taken = chosen.token;
+	await note('plan', null);
 	const results: Published[] = [];
 	for (const { kind, next, before } of chosen.parts) {
 		const { id, pubkey, created_at, tags, content, sig } = await withSecret(chosen.pubkey, secret => finalizeEvent({ kind, ...next, created_at: Math.max(now(), (before?.created_at || 0) + 1) }, secret));
 		results.push({ kind, ...await publish(chosen.relays, { id, pubkey, created_at, kind, tags, content, sig }) });
 	}
-	if (!results.some(r => r.accepted)) throw new Error('No relay accepted the change. Nothing was changed.');
+	if (!results.some(r => r.accepted)) throw new Error('No relay confirmed the change. One that was slow could still have taken it, so look at your list again in a moment.');
 	return results;
 };
 

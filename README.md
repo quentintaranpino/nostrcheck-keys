@@ -1,0 +1,75 @@
+# nostrcheck keys
+
+Nostr keys and identity, in your browser. This extension keeps your Nostr keys encrypted on your device and signs for the sites you allow.
+
+**This is an early version and nobody outside the project has reviewed it. Use a test key.**
+
+## What it does
+
+- Signs for any site that uses NIP-07, with NIP-44 and NIP-04 encryption.
+- Keeps several keys. Create them, import an nsec or an ncryptsec, and save protected copies.
+- Asks before it signs, in its own window, and says in plain words what the site wants.
+- Reads your current profile or list before a site replaces it, and shows what would be lost. If it can't read it, it doesn't sign.
+- Shows your profile name, your address and whether it points to your key.
+- Edits your relays (kinds 10002 and 10050) and your file servers (kind 10063).
+
+It works with any relay, any file server and any address provider.
+
+## Build it
+
+You need Node.js 20 or newer.
+
+```
+npm ci --ignore-scripts
+npm run check
+npm test
+npm run build
+```
+
+The result is in `dist/chromium` and `dist/firefox`. It is not minified, so you can read it.
+
+## Try it
+
+In Chrome, Edge, Brave and other Chromium browsers, version 116 or newer
+
+1. Open `chrome://extensions` (`edge://extensions` in Edge).
+2. Turn on developer mode.
+3. Choose "Load unpacked" and select the `dist/chromium` folder.
+
+In Firefox 128 or newer
+
+1. Open `about:debugging#/runtime/this-firefox`.
+2. Choose "Load Temporary Add-on" and select `dist/firefox/manifest.json`.
+3. Firefox removes it when it closes, with the keys in it. Save a copy first.
+
+The Firefox build has not been tried in a real Firefox yet.
+
+Reload the pages that were already open. If you have another signer, turn it off while you try this one, because a page can only use one.
+
+## Permissions
+
+| Permission | Why |
+|---|---|
+| `storage` | Your encrypted keys, settings and site permissions are kept in the browser |
+| `alarms` | To lock the keys after a time without use |
+| Read and change data on all sites | To offer `window.nostr` to the pages you visit. It adds that object and carries its messages, and does not read the page |
+
+There is no telemetry, no account and no remote code. The extension connects to your relays and your starting relays when you open its panel, when a site wants to replace a profile or a list, and when a site you allowed asks for your relays. It also asks the domain of your address where it points. They see your IP address, as with any Nostr app.
+
+## How keys are kept
+
+- On disk each key is an ncryptsec ([NIP-49](https://github.com/nostr-protocol/nips/blob/master/49.md)) under your password. There is no mode without a password, and nobody can recover it.
+- While unlocked, the keys are in the memory the browser gives to extensions (`storage.session`), which pages and content scripts can't read. The password is not kept.
+- They lock after 15 minutes without use, or the time you choose, and when the browser closes.
+- Pages never get a private key. They don't get your public key either until you allow it.
+- A site can be allowed to sign notes, reposts, reactions, comments and live chat without asking, for 30 days at most. Profiles, lists, deletions, sign ins, unknown kinds and reading private messages are asked every time.
+
+A password doesn't protect you from a program that already controls your computer while the keys are unlocked.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) to report a problem in private.
+
+## Licence
+
+[MIT](LICENSE)

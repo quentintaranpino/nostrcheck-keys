@@ -4,8 +4,8 @@ const manifest = (target, version) => ({
 	name: 'nostrcheck keys',
 	description: 'Nostr keys and identity. Signs with keys kept encrypted on your device.',
 	version,
-	icons: { 16: 'icons/16.png', 32: 'icons/32.png', 192: 'icons/192.png' },
-	action: { default_popup: 'popup.html', default_title: 'nostrcheck keys', default_icon: { 16: 'icons/16.png', 32: 'icons/32.png' } },
+	icons: { 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png', 128: 'icons/128.png', 192: 'icons/192.png' },
+	action: { default_popup: 'popup.html', default_title: 'nostrcheck keys', default_icon: { 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png' } },
 	permissions: ['storage', 'alarms'],
 	background: target == 'firefox' ? { scripts: ['background.js'] } : { service_worker: 'background.js' },
 	content_scripts: [

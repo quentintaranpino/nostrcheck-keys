@@ -6,8 +6,10 @@ import { ALARM, isLocked, lock, onLock, session } from './vault';
 
 const ownPage = (sender?: chrome.runtime.MessageSender): boolean => isOwnPage(sender, api.runtime.id, api.runtime.getURL(''));
 
-// The default, said out loud. Content scripts can't read the session.
-api.storage.session.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
+// Content scripts have no business with the storage. Firefox may not have this for the local one.
+for (const area of [api.storage.session, api.storage.local]) {
+	try { area.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' })?.catch(() => undefined); } catch { /* not in this browser */ }
+}
 
 api.runtime.onConnect.addListener(port => {
 	if (port.name == 'page') pagePort(port);

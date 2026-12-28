@@ -36,11 +36,12 @@ const Request = ({ request, waiting }: { request: PromptRequest; waiting: number
 	const blocked = otherKey || !!compare && compare.state != 'ready';
 	const allow = !event ? 'Allow' : seconds ? 'Sign' : 'Sign once';
 	return <>
+		<div class="asker"><span class="hint">This site asks</span><span class="host">{url.protocol == 'https:' ? url.host : origin}</span></div>
 		<main class="body">
-			<div class="tight"><span class="hint">This site asks</span><span class="host">{url.protocol == 'https:' ? url.host : origin}</span></div>
-			<div class="tight"><h1 ref={heading} tabIndex={-1}>{title}</h1><p class="hint">{hint}</p></div>
+			<div class="tight"><h1 ref={heading} tabIndex={-1}>{title}</h1>{hint && <p class="hint">{hint}</p>}</div>
 			{url.protocol != 'https:' && !isLocal && <div class="note"><p>This site has no secure connection. Someone on the network could be asking in its name.</p></div>}
 			{otherKey && <div class="note danger"><p>The site expects another key, not the one in use. It can't be signed with {request.as}. Reject it, and change the key if you want to go on.</p></div>}
+			{warnings.map(text => <div class="note danger" key={text}><p>{text}</p></div>)}
 			{facts.length > 0 && <dl class="facts">{facts.map(([name, value]) => <><dt>{name}</dt><dd>{value}</dd></>)}</dl>}
 			{body && <div class="quote" dir="auto">{body}</div>}
 			{compare?.state == 'reading' && <p role="status">Reading your current copy from your relays…</p>}
@@ -55,7 +56,6 @@ const Request = ({ request, waiting }: { request: PromptRequest; waiting: number
 				{compare.older && <div class="note"><p>It is not newer than your current copy, so relays will probably ignore it.</p></div>}
 				<p class="hint">Compared with your current copy, read from {compare.answered} of {compare.asked} relays. Lists and profiles are asked every time.</p>
 			</>}
-			{warnings.map(text => <div class="note danger" key={text}><p>{text}</p></div>)}
 			{event && <button type="button" class="btn sm start" aria-expanded={full} onClick={() => setFull(!full)}>{full ? 'Hide the full event' : 'Show the full event'}</button>}
 			{event && full && <pre class="quote" tabIndex={0}>{plain(JSON.stringify({ ...event, pubkey: request.pubkey }, null, 2), 100000)}</pre>}
 		</main>
@@ -78,15 +78,15 @@ const App = ({ view }: { view: PromptView | null }) => {
 	if (!view || !request) return <Top title="Signing request" />;
 	if (view.locked) return <>
 		<Top title="Signing request"><span>Locked</span></Top>
+		<div class="asker"><span class="hint">This site is waiting for an answer</span><span class="host">{request.origin.replace(/^https:\/\//, '')}</span></div>
 		<main class="body">
-			<div class="tight"><span class="hint">This site is waiting for an answer</span><span class="host">{request.origin.replace(/^https:\/\//, '')}</span></div>
 			<p>Unlock to see what it asks.</p>
 			<Unlock onOpen={() => undefined} />
 			<button type="button" class="btn" onClick={() => port.postMessage({ id: request.id, answer: 'reject' })}>Reject</button>
 		</main>
 	</>;
 	return <>
-		<Top title="Signing request"><span title={shortNpub(request.pubkey)}>as {request.as}</span></Top>
+		<Top title="Signing request"><span title={shortNpub(request.pubkey)}>as <strong>{request.as}</strong></span></Top>
 		<Request key={request.id} request={request} waiting={view.waiting} />
 	</>;
 };

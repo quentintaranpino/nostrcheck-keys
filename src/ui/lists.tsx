@@ -54,8 +54,10 @@ const ListsTab = () => {
 			<Changes diff={part.diff} />
 		</div>)}
 		<p class="hint">Compared with your current lists, read from {review.answered} of {review.asked} relays. The result is public.</p>
-		<Problem text={task.error} />
-		<div class="actions"><button type="button" class="btn wide" onClick={() => setReview(null)}>Go back</button><button type="button" class="btn primary wide" disabled={task.busy} onClick={publish}>{task.busy ? 'Publishing…' : 'Publish'}</button></div>
+		<div class="dock">
+			<Problem text={task.error} />
+			<div class="actions"><button type="button" class="btn wide" onClick={() => setReview(null)}>Go back</button><button type="button" class="btn primary wide" disabled={task.busy} onClick={publish}>{task.busy ? 'Publishing…' : 'Publish'}</button></div>
+		</div>
 	</>;
 
 	const setUse = (url: string, use: 'read' | 'write' | 'inbox'): void => setRelays(relays.map(r => r.url == url ? { ...r, [use]: !r[use] } : r));
@@ -89,8 +91,10 @@ const ListsTab = () => {
 			<form onSubmit={add}><Field label={what == 'relays' ? 'Add a relay' : 'Add a file server'} value={typed} onInput={setTyped} mono placeholder={what == 'relays' ? 'wss://' : 'https://'} action={<button class="btn sm" disabled={!typed.trim()}>Add</button>} /></form>
 			{what == 'relays' && <p class="hint">Write is where your notes go, Read is where others reach you, Inbox is for private messages.</p>}
 			<p class="hint">Your current lists were read from {lists.answered} of {lists.asked} relays.</p>
-			<Problem text={task.error} />
-			<button type="button" class="btn primary" disabled={task.busy} onClick={check}>{task.busy ? 'Reading your current list…' : 'Review and publish'}</button>
+			<div class="dock">
+				<Problem text={task.error} />
+				<button type="button" class="btn primary" disabled={task.busy} onClick={check}>{task.busy ? 'Reading your current list…' : 'Review and publish'}</button>
+			</div>
 		</>}
 	</>;
 };

@@ -62,7 +62,7 @@ There is no telemetry, no account and no remote code. The extension connects to 
 - While unlocked, the keys are in the memory the browser gives to extensions (`storage.session`), which pages and content scripts can't read. The password is not kept.
 - They lock after 15 minutes without use, or the time you choose, and when the browser closes.
 - Pages never get a private key. They don't get your public key either until you allow it.
-- A site can be allowed to sign notes, reposts, reactions, comments and live chat without asking, for 30 days at most. Profiles, lists, deletions, sign ins, unknown kinds and reading private messages are asked every time.
+- A site can be allowed to sign notes, reposts, reactions, comments and live chat without asking, for 30 days at most. Profiles, lists, deletions, sign ins, unknown kinds and reading private messages are asked every time. So is everything from a site without a secure connection.
 
 A password doesn't protect you from a program that already controls your computer while the keys are unlocked.
 

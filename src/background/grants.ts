@@ -21,10 +21,13 @@ const canRemember = (call: Call): boolean => {
 	return what == 'key' || what == 'encrypt' || call.method == 'signEvent' && LOW_RISK.has(call.event.kind);
 };
 
+/** Without a secure connection anyone on the network can speak for the site, so nothing is remembered. */
+const isSecure = (origin: string): boolean => /^https:\/\//.test(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+
 const live = (grants: Grant[]): Grant[] => grants.filter(g => g.expires > now());
 
 const isAllowed = async (origin: string, pubkey: string, call: Call): Promise<boolean> => {
-	if (!origin || !canRemember(call)) return false;
+	if (!isSecure(origin) || !canRemember(call)) return false;
 	// A note with a strange date is not what was allowed.
 	if (call.method == 'signEvent' && Math.abs(call.event.created_at - now()) > 3600) return false;
 	const what = whatOf(call);
@@ -32,7 +35,7 @@ const isAllowed = async (origin: string, pubkey: string, call: Call): Promise<bo
 };
 
 const allow = async (origin: string, pubkey: string, call: Call, seconds: number): Promise<void> => {
-	if (!origin || !canRemember(call) || !seconds || !DURATIONS.includes(seconds)) return;
+	if (!isSecure(origin) || !canRemember(call) || !seconds || !DURATIONS.includes(seconds)) return;
 	const what = whatOf(call);
 	await change('grants', grants => [...live(grants).filter(g => !(g.origin == origin && g.pubkey == pubkey && g.what == what)), { origin, pubkey, what, expires: now() + seconds }]);
 };
@@ -44,4 +47,4 @@ const revoke = async (origin: unknown, pubkey?: unknown, what?: unknown): Promis
 	await change('grants', grants => live(grants).filter(g => !(g.origin == origin && (what == undefined || g.what == what && g.pubkey == pubkey))));
 };
 
-export { DURATIONS, allow, canRemember, isAllowed, list, revoke, whatOf };
+export { DURATIONS, allow, canRemember, isAllowed, isSecure, list, revoke, whatOf };

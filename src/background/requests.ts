@@ -8,7 +8,7 @@ import { readRelays } from '../shared/lists';
 import type { Call, Compare, PromptView } from '../shared/types';
 import { checkCall, isObject, siteOrigin } from '../shared/validate';
 import { api, now } from './api';
-import { allow, canRemember, isAllowed } from './grants';
+import { allow, canRemember, isAllowed, isSecure } from './grants';
 import { nameOf, readLatest } from './relays';
 import { read } from './store';
 import { isLocked, onLock, touch, withSecret } from './vault';
@@ -64,7 +64,7 @@ const view = async (): Promise<PromptView> => {
 	const locked = await isLocked();
 	const { id, origin, call, pubkey, compare, otherKey } = first;
 	const as = (await read('keys')).find(k => k.pubkey == pubkey)?.name || '';
-	return { locked, waiting: queue.length, request: { id, origin, call, as, pubkey, compare, otherKey, canRemember: canRemember(call), sameSite: queue.filter(p => p.origin == origin).length } };
+	return { locked, waiting: queue.length, request: { id, origin, call, as, pubkey, compare, otherKey, canRemember: isSecure(origin) && canRemember(call), sameSite: queue.filter(p => p.origin == origin).length } };
 };
 
 const settle = (item: Pending, how: (item: Pending) => void): void => {

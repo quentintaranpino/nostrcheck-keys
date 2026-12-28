@@ -18,7 +18,7 @@ setInterval(() => { try { port.postMessage({ ping: true }); } catch { window.clo
 const Request = ({ request, waiting }: { request: PromptRequest; waiting: number }) => {
 	const { id, origin, call, compare, otherKey } = request;
 	const [full, setFull] = useState(false);
-	const [seconds, setSeconds] = useState(call.method == 'getPublicKey' || call.method == 'getRelays' ? 30 * 86400 : 0);
+	const [seconds, setSeconds] = useState(request.canRemember && (call.method == 'getPublicKey' || call.method == 'getRelays') ? 30 * 86400 : 0);
 	const [ready, setReady] = useState(false);
 	const heading = useRef<HTMLHeadingElement>(null);
 	useEffect(() => { heading.current?.focus(); }, []);

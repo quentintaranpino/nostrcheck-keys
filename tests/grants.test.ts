@@ -49,3 +49,11 @@ test('revoked one by one or the whole site', async () => {
 	await revoke(SITE);
 	expect(await list()).toEqual([]);
 });
+
+test('nothing is remembered without a secure connection', async () => {
+	await allow('http://notes.example.org', A, sign(1), 3600);
+	await allow('http://localhost.example.org', A, sign(1), 3600);
+	expect(await list()).toEqual([]);
+	await allow('http://localhost:3000', A, sign(1), 3600);
+	expect(await isAllowed('http://localhost:3000', A, sign(1))).toBe(true);
+});

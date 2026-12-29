@@ -5,13 +5,13 @@ import { setLanguage, t } from '../shared/i18n';
 import type { AppState } from '../shared/types';
 import { Forgot, KeyForm, KeysTab } from './keys';
 import { ListsTab } from './lists';
-import { Icon, Top, Unlock, api, call, fitPopup, sameVersion } from './parts';
+import { Avatar, Icon, Top, Unlock, api, call, fitPopup, sameVersion } from './parts';
 import { SettingsPage } from './settings';
 import { NoSite, SitePage, SitesTab } from './site';
 import { YouTab } from './you';
 
-const TABS = [['site', 'tab.site'], ['you', 'tab.you'], ['sites', 'tab.sites']] as const;
-type Page = typeof TABS[number][0] | 'keys' | 'save' | 'relays' | 'servers' | 'add' | 'settings';
+const TABS = [['site', 'tab.site'], ['sites', 'tab.sites']] as const;
+type Page = typeof TABS[number][0] | 'you' | 'keys' | 'save' | 'relays' | 'servers' | 'add' | 'settings';
 interface Front { origin: string; tab?: number; icon?: string }
 
 /** The page behind the popup. The browser says which one only when the person opens the popup. */
@@ -38,7 +38,7 @@ const App = () => {
 		document.documentElement.lang = setLanguage(next.settings.language);
 		setState(next);
 	};
-	const busy = !state?.keys.length || state.locked || !TABS.some(([id]) => id == page);
+	const busy = !state?.keys.length || state.locked || !['site', 'sites', 'you'].includes(page);
 	useEffect(() => {
 		const asked = (message: { event?: string }, _: unknown, reply: (value: boolean) => void): void => {
 			if (message.event != 'ask' || busy) return;
@@ -73,6 +73,7 @@ const App = () => {
 		<Top title="nostrcheck keys">
 			<button type="button" class="btn plain" aria-label={t('lock')} title={t('lock')} onClick={async () => { await call('lock'); await reload(); }}><Icon name="lock" /></button>
 			<button type="button" class="btn plain" aria-label={t('settings')} title={t('settings')} aria-pressed={page == 'settings'} onClick={() => go('settings')}><Icon name="settings" /></button>
+			<button type="button" class="btn plain me" aria-label={t('tab.you')} title={active.name} aria-current={tab == 'you' && page != 'settings' ? 'page' : undefined} onClick={you}><Avatar name={state.seen?.identity.name || active.name} picture={active.picture} color={active.color} small /></button>
 		</Top>
 		<div class="page" id="panel" key={`${page} ${other} ${active.pubkey} ${state.settings.language}`}>
 			{page == 'site' && (front.origin ? <SitePage origin={front.origin} tab={front.tab} icon={front.icon} state={state} /> : <NoSite />)}
@@ -86,7 +87,7 @@ const App = () => {
 			</main>}
 		</div>
 		<nav class="tabs" aria-label={t('sections')}>
-			{TABS.map(([id, label]) => <button type="button" key={id} aria-current={tab == id && page != 'settings' ? 'page' : undefined} onClick={() => go(id)}>{t(label)}</button>)}
+			{TABS.map(([id, label]) => <button type="button" key={id} aria-current={tab == id ? 'page' : undefined} onClick={() => go(id)}>{t(label)}</button>)}
 		</nav>
 	</>;
 };

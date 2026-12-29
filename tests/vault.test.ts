@@ -139,7 +139,7 @@ test('the key, the one in use and the permissions go in one write', async () => 
 	const set = vi.spyOn(chrome.storage.local, 'set');
 	await vault.remove(await read('active'));
 	expect(set).toHaveBeenCalledTimes(1);
-	expect(set).toHaveBeenCalledWith({ keys: [], active: '', grants: [], sites: {}, log: {}, faces: {} });
+	expect(set).toHaveBeenCalledWith({ keys: [], active: '', grants: [], sites: {}, log: {}, faces: {}, seen: {} });
 	set.mockRestore();
 });
 

@@ -76,3 +76,14 @@ test('after a copy dated in the future comes one dated just after it', async () 
 	await identity.publishPlan(token);
 	expect(store.slice(-1)[0].created_at).toBe(later + 1);
 });
+
+test('what was read last stays after locking, and goes with the key', async () => {
+	store = [await sign(10002, [['r', 'wss://one.example']])];
+	await identity.load();
+	await vault.lock();
+	expect((await vault.state()).seen).toBeNull();
+	await vault.unlock('a password for tests');
+	expect((await vault.state()).seen?.identity.relays).toHaveLength(1);
+	await vault.remove(await read('active'));
+	expect(await read('seen')).toEqual({});
+});

@@ -170,7 +170,7 @@ const ca: Record<Key, Message> = {
 	'keys.step.new.hint': 'Amb ella es xifren les teves claus i s\'obre l\'extensió.',
 	'keys.step.password': 'Un últim pas',
 	'keys.step.password.hint': 'Escriu la contrasenya amb què obres l\'extensió, per desar aquesta clau xifrada com les altres.',
-	'keys.color': 'Color, {color}',
+	'keys.color': 'Color de la clau, {color}',
 	'color.0': 'Violeta',
 	'color.1': 'Turquesa',
 	'color.2': 'Taronja',

@@ -29,7 +29,6 @@ const lock = async (): Promise<void> => {
 	locks++;
 	await api.storage.session.remove('session');
 	await api.storage.session.remove('used');
-	await api.storage.session.remove('seen');
 	await api.alarms.clear(ALARM);
 	for (const tell of onLock) tell();
 };
@@ -187,11 +186,11 @@ const remove = async (pubkey: unknown): Promise<void> => {
 	const since = locks;
 	const key = await find(pubkey);
 	if (await isLocked()) throw new Error(t('error.unlock-first'));
-	const { keys: left = [] } = await changeAll(({ keys, active, grants, sites, log, faces }) => {
+	const { keys: left = [] } = await changeAll(({ keys, active, grants, sites, log, faces, seen }) => {
 		const without = <T,>(all: Record<string, T>, mine: (name: string, value: T) => boolean): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([name, value]) => !mine(name, value)));
 		const own = (name: string): boolean => name == key.pubkey;
 		const others = colored(keys).filter(k => k.pubkey != key.pubkey);
-		return { keys: others, active: active == key.pubkey ? others[0]?.pubkey || '' : active, grants: grants.filter(g => g.pubkey != key.pubkey), sites: without(sites, (_, pubkey) => own(pubkey)), log: without(log, own), faces: without(faces, own) };
+		return { keys: others, active: active == key.pubkey ? others[0]?.pubkey || '' : active, grants: grants.filter(g => g.pubkey != key.pubkey), sites: without(sites, (_, pubkey) => own(pubkey)), log: without(log, own), faces: without(faces, own), seen: without(seen, own) };
 	});
 	if (!left.length) { await lock(); return; }
 	const { [key.pubkey]: _, ...secrets } = (await session())?.secrets || {};
@@ -221,17 +220,18 @@ const sealedCopy = async (pubkey: unknown): Promise<string> => {
 /** Takes every key and permission out of this browser, for whoever forgot the password. The settings stay. */
 const erase = async (sure: unknown): Promise<void> => {
 	if (sure !== true) throw new Error(t('error.erase'));
-	await changeAll(() => ({ keys: [], active: '', grants: [], sites: {}, log: {}, faces: {} }));
+	await changeAll(() => ({ keys: [], active: '', grants: [], sites: {}, log: {}, faces: {}, seen: {} }));
 	await lock();
 };
 
 const state = async (): Promise<AppState> => {
 	const opened = await session();
-	const faces = await read('faces');
+	const [faces, active, seen] = [await read('faces'), await read('active'), await read('seen')];
 	return {
+		seen: opened && seen[active] || null,
 		locked: !opened,
-		keys: colored(await read('keys')).map(({ pubkey, name, ncryptsec, backedUp, createdAt, color }) => ({ pubkey, name, backedUp, createdAt, color, picture: opened && (faces[pubkey]?.small || faces[pubkey]?.url) || '', damaged: opened ? !opened.secrets[pubkey] : !isWhole(ncryptsec) })),
-		active: await read('active'),
+		keys: colored(await read('keys')).map(({ pubkey, name, ncryptsec, backedUp, createdAt, color }) => ({ pubkey, name, backedUp, createdAt, color, picture: opened && (faces[pubkey]?.small || faces[pubkey]?.url) || '', banner: opened && (faces[pubkey]?.wide || faces[pubkey]?.banner) || '', damaged: opened ? !opened.secrets[pubkey] : !isWhole(ncryptsec) })),
+		active,
 		settings: await read('settings'),
 	};
 };

@@ -78,12 +78,12 @@ const pictureUrl = (text: string): string => {
 };
 
 /** Name and address of a profile. */
-const readProfile = (event?: NostrEvent): { name: string; address: string; picture: string } => {
+const readProfile = (event?: NostrEvent): { name: string; address: string; about: string; picture: string; banner: string } => {
 	try {
 		const data = JSON.parse(event?.content || '{}');
 		const text = (value: unknown): string => typeof value == 'string' ? value.trim() : '';
-		return { name: text(data?.display_name) || text(data?.name), address: text(data?.nip05), picture: pictureUrl(text(data?.picture)) };
-	} catch { return { name: '', address: '', picture: '' }; }
+		return { name: text(data?.display_name) || text(data?.name), address: text(data?.nip05), about: text(data?.about), picture: pictureUrl(text(data?.picture)), banner: pictureUrl(text(data?.banner)) };
+	} catch { return { name: '', address: '', about: '', picture: '', banner: '' }; }
 };
 
 export type { Next };

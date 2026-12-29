@@ -5,7 +5,7 @@ import { refreshFace } from './faces';
 import { revoke } from './grants';
 import * as identity from './identity';
 import { dropKey, forgetRelays, refresh } from './requests';
-import { loadLanguage, note, read, saveSettings } from './store';
+import { loadLanguage, read, saveSettings } from './store';
 import * as sites from './sites';
 import * as vault from './vault';
 
@@ -39,10 +39,9 @@ const HANDLERS: Record<string, Handler> = {
 	'sites.revoke': needsOpen(({ origin, pubkey, what }) => revoke(origin, pubkey, what)),
 	settings: needsOpen(saveSettings),
 	identity: needsOpen(identity.load),
-	'identity.seen': needsOpen(identity.seen),
 	address: needsOpen(async ({ address }) => identity.addressOf(String(address ?? ''))),
 	review: needsOpen(input => identity.review(input.what == 'servers' ? 'servers' : 'relays', input)),
-	publish: needsOpen(async ({ token }) => { try { return await identity.publishPlan(token); } finally { forgetRelays(); await note('seen', {}); } }),
+	publish: needsOpen(async ({ token }) => { try { return await identity.publishPlan(token); } finally { forgetRelays(); await identity.forget(); } }),
 };
 
 const internal = async (message: unknown): Promise<unknown> => {

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { t, type Key } from '../shared/i18n';
-import type { AddressState, AppState, Identity, KeyInfo, Seen } from '../shared/types';
+import type { AddressState, AppState, Identity, KeyInfo } from '../shared/types';
 import { PublicKey } from './keys';
-import { Avatar, Problem, call, hostOf, useTask } from './parts';
+import { Avatar, Banner, Problem, call, hostOf, useTask } from './parts';
 
 const ADDRESS: Record<AddressState, [string, Key]> = {
 	yes: ['ok', 'you.address.yes'],
@@ -12,15 +12,14 @@ const ADDRESS: Record<AddressState, [string, Key]> = {
 
 /** The key in use, as others see it, and the other ones. */
 const YouTab = ({ state, active, reload, go }: { state: AppState; active: KeyInfo; reload: () => Promise<void>; go: (page: 'keys' | 'save' | 'relays' | 'servers') => void }) => {
-	const [identity, setIdentity] = useState<Identity | null>(null);
-	const [address, setAddress] = useState<AddressState | null>(null);
+	const [identity, setIdentity] = useState<Identity | null>(state.seen?.identity || null);
+	const [address, setAddress] = useState<AddressState | null>(state.seen?.address || null);
 	const { error, run } = useTask();
 	const use = useTask();
 	const others = state.keys.filter(key => key.pubkey != active.pubkey);
 	useEffect(() => {
 		run(async () => {
-			const before = await call<Seen | null>('identity.seen');
-			if (before) { setIdentity(before.identity); setAddress(before.address); }
+			const before = state.seen;
 			const found = await call<Identity>('identity');
 			if (!found.sure && before?.identity.sure) return;
 			if (found.address != before?.identity.address) setAddress(null);
@@ -37,13 +36,14 @@ const YouTab = ({ state, active, reload, go }: { state: AppState; active: KeyInf
 	const servers = identity?.servers || [];
 	const missing = identity && !identity.sure ? t('you.not-enough') : '';
 	return <>
-		<div class="id">
-			<Avatar name={name} picture={active.picture} color={active.color} />
-			<div>
+		<div class="card">
+			<Banner picture={active.banner} color={active.color} />
+			<div class="over-banner"><Avatar name={name} picture={active.picture} color={active.color} /><button type="button" class="btn sm" onClick={() => go('keys')}>{t('you.manage')}</button></div>
+			<div class="id">
 				<h1>{name}</h1>
-				{waiting && <><span class="sk line" /><span class="sk line short" /><span class="unseen" role="status">{t('you.reading')}</span></>}
-				{identity && (identity.address ? <span>{identity.address}</span> : <span class="hint">{identity.versions[0] ? t('you.no-address') : missing || t('you.no-profile')}</span>)}
-				{identity?.address && (address ? <span class={`state ${ADDRESS[address][0]}`}>{t(ADDRESS[address][1])}</span> : <span class="state idle">{t('you.address.asking')}</span>)}
+				{waiting && <><span class="sk line" /><span class="sk line wide" /><span class="unseen" role="status">{t('you.reading')}</span></>}
+				{identity && (identity.address ? <p class="address"><span>{identity.address}</span>{address ? <span class={`state ${ADDRESS[address][0]}`}>{t(ADDRESS[address][1])}</span> : <span class="state idle">{t('you.address.asking')}</span>}</p> : <p class="hint">{identity.versions[0] ? t('you.no-address') : missing || t('you.no-profile')}</p>)}
+				{identity?.about && <p class="about" dir="auto">{identity.about}</p>}
 			</div>
 		</div>
 		<PublicKey pubkey={active.pubkey} />
@@ -71,7 +71,6 @@ const YouTab = ({ state, active, reload, go }: { state: AppState; active: KeyInf
 			<Problem text={use.error} />
 			<p class="hint">{t('you.use.hint')}</p>
 		</section>}
-		<button type="button" class="btn start" onClick={() => go('keys')}>{t('you.manage')}</button>
 	</>;
 };
 

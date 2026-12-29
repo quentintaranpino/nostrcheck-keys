@@ -170,7 +170,7 @@ const es: Record<Key, Message> = {
 	'keys.step.new.hint': 'Con ella se cifran tus claves y se abre la extensión.',
 	'keys.step.password': 'Un último paso',
 	'keys.step.password.hint': 'Escribe la contraseña con la que abres la extensión, para guardar esta clave cifrada como las demás.',
-	'keys.color': 'Color, {color}',
+	'keys.color': 'Color de la clave, {color}',
 	'color.0': 'Violeta',
 	'color.1': 'Turquesa',
 	'color.2': 'Naranja',

@@ -1,11 +1,11 @@
 import { getPublicKey } from 'nostr-tools/pure';
 import { decode } from 'nostr-tools/nip19';
 import { hexToBytes } from 'nostr-tools/utils';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { t, type Key } from '../shared/i18n';
 import { npub, shortNpub } from '../shared/text';
 import type { AppState, KeyInfo } from '../shared/types';
-import { Avatar, Field, Problem, Rich, Title, call, useTask } from './parts';
+import { Avatar, Field, Icon, Problem, Rich, Title, call, useTask } from './parts';
 
 const MIN = 10;
 
@@ -100,13 +100,29 @@ const KeyForm = ({ first, onDone, back }: { first?: boolean; onDone: () => void;
 /** The colors to choose from. White text can be read on all of them. */
 const COLORS: Key[] = ['color.0', 'color.1', 'color.2', 'color.3', 'color.4', 'color.5', 'color.6', 'color.7'];
 
-const Colors = ({ item, reload }: { item: KeyInfo; reload: () => Promise<void> }) => {
+const ColorPicker = ({ item, reload }: { item: KeyInfo; reload: () => Promise<void> }) => {
+	const [open, setOpen] = useState(false);
 	const { error, run } = useTask();
-	return <fieldset class="colors">
-		<legend>{t('keys.color', { color: t(COLORS[item.color]) })}</legend>
-		<div>{COLORS.map((name, color) => <label key={name} class={`c${color}`} title={t(name)}><input type="radio" name="color" aria-label={t(name)} checked={item.color == color} onChange={() => run(async () => { await call('key.color', { pubkey: item.pubkey, color }); await reload(); })} /></label>)}</div>
+	const box = useRef<HTMLDivElement>(null);
+	const close = (): void => { setOpen(false); box.current?.querySelector('button')?.focus(); };
+	const choose = (color: number): void => { close(); run(async () => { await call('key.color', { pubkey: item.pubkey, color }); await reload(); }); };
+	useEffect(() => {
+		if (!open) return;
+		box.current?.querySelector<HTMLElement>('.colors [aria-pressed="true"]')?.focus();
+		const outside = (event: Event): void => { if (!box.current?.contains(event.target as Node)) setOpen(false); };
+		// In the popup, Escape would close all of it.
+		const escape = (event: KeyboardEvent): void => { if (event.key == 'Escape') { event.preventDefault(); close(); } };
+		addEventListener('pointerdown', outside);
+		addEventListener('focusin', outside);
+		addEventListener('keydown', escape);
+		return () => { removeEventListener('pointerdown', outside); removeEventListener('focusin', outside); removeEventListener('keydown', escape); };
+	}, [open]);
+	const label = t('keys.color', { color: t(COLORS[item.color]) });
+	return <div class="picker" ref={box}>
+		<button type="button" class={`dropper c${item.color}`} aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="dropper" /></button>
+		{open && <div class="colors" role="group" aria-label={label}>{COLORS.map((name, color) => <button type="button" key={name} class={`c${color}`} title={t(name)} aria-label={t(name)} aria-pressed={item.color == color} onClick={() => choose(color)} />)}</div>}
 		<Problem text={error} />
-	</fieldset>;
+	</div>;
 };
 
 const fileOf = (pubkey: string): string => `nostr-key-${npub(pubkey).slice(0, 12)}.txt`;
@@ -247,8 +263,7 @@ const KeysTab = ({ state, reload, add, back, saving }: { state: AppState; reload
 		<div role="status">{said && <div class="note done"><p>{said}</p></div>}</div>
 		{item.damaged && <div class="note danger"><p>{t('keys.damaged.hint', { name: item.name })}</p></div>}
 		<div class="tight">
-			<h2>{item.name}</h2>
-			<Colors item={item} reload={reload} />
+			<div class="named"><h2>{item.name}</h2><ColorPicker key={item.pubkey} item={item} reload={reload} /></div>
 			<div class="actions">
 				{item.pubkey != state.active && <button type="button" class="btn sm" onClick={async () => { await call('key.use', { pubkey: item.pubkey }); await reload(); }}>{t('keys.use')}</button>}
 				<button type="button" class="btn sm" onClick={() => setDoing('rename')}>{t('keys.rename')}</button>

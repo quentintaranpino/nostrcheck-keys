@@ -38,6 +38,7 @@ const ICONS = {
 	settings: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>,
 	next: <path d="M9 5l7 7-7 7" />,
 	back: <path d="M15 5l-7 7 7 7" />,
+	dropper: <path d="M11 6.5l6.5 6.5M13 8.5L4.5 17v2.5H7l8.5-8.5M14 9.5l3-3a1.8 1.8 0 0 1 2.5 2.5l-3 3" />,
 };
 const Icon = ({ name }: { name: keyof typeof ICONS }) => <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square">{ICONS[name]}</svg>;
 
@@ -104,6 +105,12 @@ const Avatar = ({ name, picture, small, color }: { name: string; picture?: strin
 	</span>;
 };
 
+/** The banner of the profile over the color of the key, which stays when there is none. */
+const Banner = ({ picture, color }: { picture: string; color: number }) => {
+	const [failed, setFailed] = useState('');
+	return <div class={`banner c${color}`} aria-hidden="true">{picture && picture != failed && <img src={picture} alt="" referrerpolicy="no-referrer" onError={() => setFailed(picture)} />}</div>;
+};
+
 interface FieldProps { label: string; value: string; onInput: (value: string) => void; secret?: boolean; fresh?: boolean; mono?: boolean; focus?: boolean; placeholder?: string; hint?: string; action?: ComponentChildren }
 
 const Field = ({ label, value, onInput, secret, fresh, mono, focus, placeholder, hint, action }: FieldProps) => {
@@ -168,4 +175,4 @@ const Long = ({ text, step, code }: { text: string; step: number; code?: boolean
 /** Back to where the person came from, with the name of the page. */
 const Title = ({ text, back, children }: { text: string; back: () => void; children?: ComponentChildren }) => <div class="title"><button type="button" class="btn plain" aria-label={t('back')} onClick={back}><Icon name="back" /></button><div class="tight"><h1>{text}</h1>{children}</div></div>;
 
-export { sameVersion, Avatar, Band, Changes, Doubt, Field, Icon, fitPopup, Long, Problem, Rich, SiteMark, Title, Top, Unlock, hostOf, number, api, call, useTask };
+export { sameVersion, Avatar, Band, Banner, Changes, Doubt, Field, Icon, fitPopup, Long, Problem, Rich, SiteMark, Title, Top, Unlock, hostOf, number, api, call, useTask };

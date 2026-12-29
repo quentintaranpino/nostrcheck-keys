@@ -178,7 +178,7 @@ const words = {
 	'keys.step.new.hint': 'It encrypts your keys and opens the extension.',
 	'keys.step.password': 'One last step',
 	'keys.step.password.hint': 'Type the password you open the extension with, to keep this key encrypted like the others.',
-	'keys.color': 'Color, {color}',
+	'keys.color': 'Color of the key, {color}',
 	'color.0': 'Violet',
 	'color.1': 'Turquoise',
 	'color.2': 'Orange',

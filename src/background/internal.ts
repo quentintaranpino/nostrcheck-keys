@@ -18,6 +18,9 @@ const HANDLERS: Record<string, Handler> = {
 	state: vault.state,
 	unlock: async ({ password }) => { await vault.unlock(password); await refresh(); },
 	lock: vault.lock,
+	// For whoever forgot the password, so they work while it is locked.
+	'key.sealed': ({ pubkey }) => vault.sealedCopy(pubkey),
+	erase: async ({ sure }) => { const keys = await read('keys'); await vault.erase(sure); for (const key of keys) await dropKey(key.pubkey); },
 	'key.create': ({ name, password }) => vault.create(name, password),
 	'key.import': ({ text, copyPassword, name, password }) => vault.importKey(text, copyPassword, name, password),
 	'key.rename': needsOpen(({ pubkey, name }) => vault.rename(pubkey, name)),

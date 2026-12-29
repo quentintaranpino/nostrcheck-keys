@@ -142,3 +142,29 @@ test('the key, the one in use and the permissions go in one write', async () => 
 	expect(set).toHaveBeenCalledWith({ keys: [], active: '', grants: [] });
 	set.mockRestore();
 });
+
+test('without the password, the copies can be saved and it can start again', async () => {
+	await vault.create('One', PASSWORD);
+	await vault.create('Two', PASSWORD);
+	const [one, two] = await read('keys');
+	await vault.lock();
+	expect(await vault.sealedCopy(one.pubkey)).toBe(one.ncryptsec);
+	await expect(vault.sealedCopy('f'.repeat(64))).rejects.toThrow('not in this browser');
+	for (const sure of [undefined, false, 'true', 1]) await expect(vault.erase(sure)).rejects.toThrow('understand');
+	expect(await read('keys')).toHaveLength(2);
+	const { relays } = await read('settings');
+	await vault.erase(true);
+	expect([await read('keys'), await read('active'), await read('grants')]).toEqual([[], '', []]);
+	expect((await read('settings')).relays).toEqual(relays);
+	await vault.importKey(two.ncryptsec, PASSWORD, 'Two', 'another password');
+	expect((await read('keys')).map(key => key.pubkey)).toEqual([two.pubkey]);
+});
+
+test('a damaged copy is told while it is locked, and is not offered', async () => {
+	await vault.create('One', PASSWORD);
+	const [key] = await read('keys');
+	await vault.lock();
+	await chrome.storage.local.set({ keys: [{ ...key, ncryptsec: key.ncryptsec.slice(0, -8) }] });
+	expect((await vault.state()).keys[0].damaged).toBe(true);
+	await expect(vault.sealedCopy(key.pubkey)).rejects.toThrow('damaged');
+});

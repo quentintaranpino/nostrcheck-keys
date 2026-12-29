@@ -91,7 +91,7 @@ const unlock = async (password: unknown): Promise<void> => {
 		if (getPublicKey(secret) == key.pubkey) secrets[key.pubkey] = bytesToHex(secret);
 		secret.fill(0);
 	}
-	if (!Object.keys(secrets).length) throw new Error('The stored copies are damaged. Remove the extension and import your keys from the copies you saved.');
+	if (!Object.keys(secrets).length) throw new Error('The stored copies are damaged. Start again with Forgot the password? in the popup, and import your keys from the copies you saved.');
 	await keep(secrets, since);
 };
 
@@ -193,14 +193,28 @@ const exportKey = async (pubkey: unknown, password: unknown, filePassword: unkno
 	try { return seal(secret, word, 2); } finally { secret.fill(0); }
 };
 
+/** The copy as it is on disk, under the password of the vault. It needs no password, so it can be taken before starting again. */
+const sealedCopy = async (pubkey: unknown): Promise<string> => {
+	const { ncryptsec } = await find(pubkey);
+	if (!isWhole(ncryptsec)) throw new Error('The stored copy of this key is damaged.');
+	return ncryptsec;
+};
+
+/** Takes every key and permission out of this browser, for whoever forgot the password. The settings stay. */
+const erase = async (sure: unknown): Promise<void> => {
+	if (sure !== true) throw new Error('Say first that you understand it.');
+	await changeAll(() => ({ keys: [], active: '', grants: [] }));
+	await lock();
+};
+
 const state = async (): Promise<AppState> => {
 	const opened = await session();
 	return {
 		locked: !opened,
-		keys: (await read('keys')).map(({ pubkey, name, backedUp, createdAt }) => ({ pubkey, name, backedUp, createdAt, damaged: !!opened && !opened.secrets[pubkey] })),
+		keys: (await read('keys')).map(({ pubkey, name, ncryptsec, backedUp, createdAt }) => ({ pubkey, name, backedUp, createdAt, damaged: opened ? !opened.secrets[pubkey] : !isWhole(ncryptsec) })),
 		active: await read('active'),
 		settings: await read('settings'),
 	};
 };
 
-export { ALARM, create, exportKey, find, importKey, isLocked, lock, markSaved, onLock, remove, rename, reveal, session, state, touch, unlock, use, withSecret };
+export { ALARM, create, erase, exportKey, find, importKey, isLocked, lock, markSaved, onLock, remove, rename, reveal, sealedCopy, session, state, touch, unlock, use, withSecret };

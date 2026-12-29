@@ -56,6 +56,35 @@ const KeyForm = ({ first, onDone }: { first?: boolean; onDone: () => void }) => 
 	</>;
 };
 
+const fileOf = (pubkey: string): string => `nostr-key-${npub(pubkey).slice(0, 12)}.txt`;
+
+const download = (file: string, text: string): void => {
+	const link = document.createElement('a');
+	// A data address goes on if the popup closes while the browser asks where to save it.
+	link.href = `data:text/plain,${text}%0A`;
+	link.download = file;
+	link.click();
+};
+
+/** Without the password nobody opens the keys, so what is left is to take them out and begin again. */
+const Forgot = ({ keys, onDone, onCancel }: { keys: KeyInfo[]; onDone: () => void; onCancel: () => void }) => {
+	const [sure, setSure] = useState(false);
+	const { busy, error, run } = useTask();
+	return <div class="stack">
+		<div class="tight"><h1>Forgot the password?</h1><p class="hint">Nobody can recover it. You can start again and import your keys from the copies you saved.</p></div>
+		<ul>{keys.map(key => <li key={key.pubkey} class="row">
+			<Avatar name={key.name} small />
+			<span class="grow"><span>{key.name}</span><span class="mono">{shortNpub(key.pubkey)}</span></span>
+			{key.damaged ? <span class="state bad">Damaged</span> : <button type="button" class="btn sm" aria-label={`Save the encrypted copy of ${key.name}`} onClick={() => run(async () => download(fileOf(key.pubkey), await call<string>('key.sealed', { pubkey: key.pubkey })))}>Save copy</button>}
+		</li>)}</ul>
+		<p class="hint">These copies open only with the forgotten password. Save them in case you remember it one day.</p>
+		<div class="note danger"><p>Starting again erases {keys.length == 1 ? 'this key' : `these ${keys.length} keys`} and what sites may do from this browser. A key without another copy is lost for good, with its followers and its name.</p></div>
+		<label class="choice"><input type="checkbox" checked={sure} onChange={event => setSure(event.currentTarget.checked)} /><span class="grow">I have my keys somewhere else, or I accept losing them</span></label>
+		<Problem text={error} />
+		<div class="actions"><button type="button" class="btn wide" onClick={onCancel}>Go back</button><button type="button" class="btn risky wide" disabled={!sure || busy} onClick={() => run(async () => { await call('erase', { sure }); onDone(); })}>Erase and start again</button></div>
+	</div>;
+};
+
 const SaveCopy = ({ item, onDone, onCancel }: { item: KeyInfo; onDone: (text: string) => void; onCancel: () => void }) => {
 	const [saved, setSaved] = useState(false);
 	const [password, setPassword] = useState('');
@@ -63,7 +92,7 @@ const SaveCopy = ({ item, onDone, onCancel }: { item: KeyInfo; onDone: (text: st
 	const [filePassword, setFilePassword] = useState('');
 	const [again, setAgain] = useState('');
 	const { busy, error, run } = useTask();
-	const file = `nostr-key-${npub(item.pubkey).slice(0, 12)}.txt`;
+	const file = fileOf(item.pubkey);
 	// A password typed for the file is not kept when the other way is chosen.
 	const choose = (other: boolean): void => { setAnother(other); setFilePassword(''); setAgain(''); };
 	const submit = (event: Event): void => {
@@ -71,11 +100,7 @@ const SaveCopy = ({ item, onDone, onCancel }: { item: KeyInfo; onDone: (text: st
 		run(async () => {
 			if (another && filePassword != again) throw new Error('The two passwords for the file are not the same.');
 			const text = await call<string>('key.export', { pubkey: item.pubkey, password, filePassword: another ? filePassword : password });
-			const link = document.createElement('a');
-			// A data address goes on if the popup closes while the browser asks where to save it.
-			link.href = `data:text/plain,${text}%0A`;
-			link.download = file;
-			link.click();
+			download(file, text);
 			setSaved(true);
 		});
 	};
@@ -183,4 +208,4 @@ const KeysTab = ({ state, reload, add }: { state: AppState; reload: () => Promis
 	</>;
 };
 
-export { KeyForm, KeysTab };
+export { Forgot, KeyForm, KeysTab };

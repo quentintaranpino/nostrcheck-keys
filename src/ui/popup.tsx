@@ -5,7 +5,7 @@ import { npub, shortNpub } from '../shared/text';
 import { api, call, Top, Unlock } from './parts';
 import type { AppState } from '../shared/types';
 import { IdentityTab } from './identity';
-import { KeyForm, KeysTab } from './keys';
+import { Forgot, KeyForm, KeysTab } from './keys';
 import { ListsTab } from './lists';
 import { SettingsPage, SitesTab } from './sites';
 
@@ -40,6 +40,7 @@ const Menu = ({ state, go, reload }: { state: AppState; go: (page: Page) => void
 const App = () => {
 	const [state, setState] = useState<AppState | null>(null);
 	const [page, setPage] = useState<Page>('identity');
+	const [forgot, setForgot] = useState(false);
 	const reload = async (): Promise<void> => { setState(await call<AppState>('state')); };
 	useEffect(() => {
 		reload();
@@ -50,10 +51,11 @@ const App = () => {
 	if (!state.keys.length) return <><Top title="nostrcheck keys" /><main class="body"><KeyForm first onDone={reload} /></main></>;
 	if (state.locked) return <>
 		<Top title="nostrcheck keys"><span>Locked</span></Top>
-		<main class="body center">
+		{forgot ? <main class="body"><Forgot keys={state.keys} onDone={async () => { setForgot(false); setPage('identity'); await reload(); }} onCancel={() => setForgot(false)} /></main> : <main class="body center">
 			<Unlock keys={state.keys.length} onOpen={reload} />
 			<p class="hint">It locks again after {state.settings.lockMinutes} minutes without use, and when the browser closes.</p>
-		</main>
+			<button type="button" class="btn sm" onClick={() => setForgot(true)}>Forgot the password?</button>
+		</main>}
 	</>;
 
 	const active = state.keys.find(k => k.pubkey == state.active) || state.keys[0];

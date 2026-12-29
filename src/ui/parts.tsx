@@ -40,6 +40,13 @@ const ICONS = {
 	person: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20c0-4 3-6 7-6s7 2 7 6" /></>,
 	next: <path d="M9 5l7 7-7 7" />,
 	back: <path d="M15 5l-7 7 7 7" />,
+	pencil: <path d="M4.5 19.5h3.5L19.5 8 16 4.5 4.5 16zM13.5 7l3.5 3.5" />,
+	more: <path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6" />,
+	eye: <><path d="M2.5 12c2.5-4.3 5.7-6.5 9.5-6.5s7 2.2 9.5 6.5c-2.5 4.3-5.7 6.5-9.5 6.5S5 16.3 2.5 12z" /><circle cx="12" cy="12" r="2.8" /></>,
+	save: <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4.5 19.5h15" />,
+	close: <path d="M6 6l12 12M18 6L6 18" />,
+	plus: <path d="M12 5v14M5 12h14" />,
+	check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
 	dropper: <path d="M11 6.5l6.5 6.5M13 8.5L4.5 17v2.5H7l8.5-8.5M14 9.5l3-3a1.8 1.8 0 0 1 2.5 2.5l-3 3" />,
 };
 const Icon = ({ name }: { name: keyof typeof ICONS }) => <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square">{ICONS[name]}</svg>;
@@ -117,11 +124,19 @@ const useDrop = (first: string) => {
 		box.current?.querySelector<HTMLElement>(first)?.focus();
 		const outside = (event: Event): void => { if (!box.current?.contains(event.target as Node)) setOpen(false); };
 		// In the popup, Escape would close all of it.
-		const escape = (event: KeyboardEvent): void => { if (event.key == 'Escape') { event.preventDefault(); close(); } };
+		const keys = (event: KeyboardEvent): void => {
+			if (event.key == 'Escape') { event.preventDefault(); close(); }
+			const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+			const all = [...box.current?.querySelectorAll<HTMLElement>('button + * button') || []];
+			const at = all.indexOf(document.activeElement as HTMLElement);
+			if (!step || at < 0) return;
+			event.preventDefault();
+			all[(at + step + all.length) % all.length].focus();
+		};
 		addEventListener('pointerdown', outside);
 		addEventListener('focusin', outside);
-		addEventListener('keydown', escape);
-		return () => { removeEventListener('pointerdown', outside); removeEventListener('focusin', outside); removeEventListener('keydown', escape); };
+		addEventListener('keydown', keys);
+		return () => { removeEventListener('pointerdown', outside); removeEventListener('focusin', outside); removeEventListener('keydown', keys); };
 	}, [open]);
 	return { open, setOpen, close, box };
 };

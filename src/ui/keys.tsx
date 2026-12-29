@@ -1,7 +1,7 @@
 import { getPublicKey } from 'nostr-tools/pure';
 import { decode } from 'nostr-tools/nip19';
 import { hexToBytes } from 'nostr-tools/utils';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { t, type Key } from '../shared/i18n';
 import { npub, shortNpub } from '../shared/text';
 import type { AppState, KeyInfo } from '../shared/types';
@@ -14,6 +14,9 @@ const npubOfHex = (text: string): string => {
 	if (!/^[0-9a-f]{64}$/i.test(text.trim())) return '';
 	try { return shortNpub(getPublicKey(hexToBytes(text.trim().toLowerCase()))); } catch { return ''; }
 };
+
+/** Shorter, to leave room for the icons of the row. */
+const tinyNpub = (pubkey: string): string => { const full = npub(pubkey); return `${full.slice(0, 9)}…${full.slice(-5)}`; };
 
 const useCopy = (text: string): { said: string; copy: () => Promise<void> } => {
 	const [said, setSaid] = useState('');
@@ -104,11 +107,27 @@ const ColorPicker = ({ item, reload }: { item: KeyInfo; reload: () => Promise<vo
 	const { error, run } = useTask();
 	const { open, setOpen, close, box } = useDrop('.colors [aria-pressed="true"]');
 	const choose = (color: number): void => { close(); run(async () => { await call('key.color', { pubkey: item.pubkey, color }); await reload(); }); };
-	const label = t('keys.color', { color: t(COLORS[item.color]) });
-	return <div class="picker" ref={box}>
-		<button type="button" class={`dropper c${item.color}`} aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="dropper" /></button>
+	const label = t('keys.color', { name: item.name, color: t(COLORS[item.color]) });
+	return <div ref={box}>
+		<button type="button" class="ib" aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="dropper" /></button>
 		{open && <div class="colors" role="group" aria-label={label}>{COLORS.map((name, color) => <button type="button" key={name} class={`c${color}`} title={t(name)} aria-label={t(name)} aria-pressed={item.color == color} onClick={() => choose(color)} />)}</div>}
 		<Problem text={error} />
+	</div>;
+};
+
+type Step = 'save' | 'show' | 'remove';
+
+/** What is done once in a while, with its name written, and taking the key out apart from the rest. */
+const More = ({ item, go }: { item: KeyInfo; go: (step: Step) => void }) => {
+	const { open, setOpen, box } = useDrop('.menu button');
+	const label = t('keys.more', { name: item.name });
+	return <div ref={box}>
+		<button type="button" class="ib" aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="more" /></button>
+		{open && <div class="menu" role="group" aria-label={label}>
+			{item.backedUp && !item.damaged && <button type="button" onClick={() => go('save')}><Icon name="save" />{t('keys.save-again')}</button>}
+			{!item.damaged && <button type="button" onClick={() => go('show')}><Icon name="eye" />{t('keys.show')}</button>}
+			<button type="button" class="risk" onClick={() => go('remove')}><Icon name="close" />{t('remove')}</button>
+		</div>}
 	</div>;
 };
 
@@ -218,50 +237,72 @@ const Remove = ({ item, onDone, onCancel }: { item: KeyInfo; onDone: () => void;
 	</form>;
 };
 
-const Rename = ({ item, onDone, onCancel }: { item: KeyInfo; onDone: () => void; onCancel: () => void }) => {
+/** The name turns into a box in its own row. Enter keeps it and Escape leaves it as it was. */
+const Rename = ({ item, onDone }: { item: KeyInfo; onDone: (changed: boolean) => void }) => {
 	const [name, setName] = useState(item.name);
 	const { busy, error, run } = useTask();
-	return <form class="stack" onSubmit={event => { event.preventDefault(); run(async () => { await call('key.rename', { pubkey: item.pubkey, name }); onDone(); }); }}>
-		<h1>{t('keys.renaming', { name: item.name })}</h1>
-		<Field label={t('keys.name')} value={name} onInput={setName} focus hint={t('keys.rename.hint')} />
+	const input = useRef<HTMLInputElement>(null);
+	useEffect(() => { input.current?.select(); }, []);
+	const save = (event: Event): void => {
+		event.preventDefault();
+		if (name.trim() == item.name) return onDone(false);
+		if (name.trim()) run(async () => { await call('key.rename', { pubkey: item.pubkey, name }); onDone(true); });
+	};
+	// In the popup, Escape would close all of it.
+	const leave = (event: KeyboardEvent): void => { if (event.key == 'Escape') { event.preventDefault(); onDone(false); } };
+	return <form class="naming" onSubmit={save} onKeyDown={leave}>
+		<Avatar name={item.name} picture={item.picture} color={item.color} small />
+		<input ref={input} class="ren" value={name} aria-label={t('keys.name')} spellcheck={false} autocomplete="off" onInput={event => setName(event.currentTarget.value)} />
+		<button class="ib" aria-label={t('keys.rename.do')} title={t('keys.rename.do')} disabled={busy || !name.trim()}><Icon name="check" /></button>
+		<button type="button" class="ib" aria-label={t('cancel')} title={t('cancel')} onClick={() => onDone(false)}><Icon name="close" /></button>
 		<Problem text={error} />
-		<div class="actions"><button type="button" class="btn" onClick={onCancel}>{t('cancel')}</button><button class="btn primary wide" disabled={busy || !name.trim()}>{t('keys.rename.do')}</button></div>
 	</form>;
 };
 
 const KeysTab = ({ state, reload, add, back, saving }: { state: AppState; reload: () => Promise<void>; add: () => void; back: () => void; saving?: boolean }) => {
-	const [chosen, setChosen] = useState(state.active);
-	const [doing, setDoing] = useState<'' | 'save' | 'show' | 'remove' | 'rename'>(saving ? 'save' : '');
+	const [doing, setDoing] = useState<{ step: Step; pubkey: string } | null>(saving ? { step: 'save', pubkey: state.active } : null);
+	const [naming, setNaming] = useState('');
 	const [said, setSaid] = useState('');
-	const item = state.keys.find(k => k.pubkey == chosen) || state.keys[0];
-	const done = async (text = ''): Promise<void> => { await reload(); setDoing(''); setSaid(text); };
-	const cancel = (): void => setDoing('');
-	if (doing == 'save') return <SaveCopy item={item} onDone={done} onCancel={cancel} />;
-	if (doing == 'show') return <Reveal item={item} onDone={cancel} />;
-	if (doing == 'remove') return <Remove item={item} onDone={() => done()} onCancel={cancel} />;
-	if (doing == 'rename') return <Rename item={item} onDone={() => done()} onCancel={cancel} />;
+	const [focus, setFocus] = useState('');
+	const { error, run } = useTask();
+	const list = useRef<HTMLUListElement>(null);
+	// Back from a step, the focus is where it was.
+	useEffect(() => {
+		if (!focus) return;
+		(list.current?.querySelector<HTMLElement>(`[data-at="${focus}"]`) || list.current?.querySelector<HTMLElement>('li'))?.focus();
+		setFocus('');
+	}, [focus]);
+	const item = doing && state.keys.find(key => key.pubkey == doing.pubkey);
+	const leave = (text = ''): void => { setFocus(doing?.pubkey || ''); setDoing(null); setSaid(text); };
+	const done = async (text = ''): Promise<void> => { await reload(); leave(text); };
+	const cancel = (): void => leave();
+	if (item && doing.step == 'save') return <SaveCopy item={item} onDone={done} onCancel={cancel} />;
+	if (item && doing.step == 'show') return <Reveal item={item} onDone={cancel} />;
+	if (item && doing.step == 'remove') return <Remove item={item} onDone={() => done()} onCancel={cancel} />;
+	const go = (step: Step, pubkey: string): void => { setSaid(''); setNaming(''); setDoing({ step, pubkey }); };
+	const tell = (what: string, pubkey: string): void => { setSaid(''); run(async () => { await call(what, { pubkey }); await reload(); setFocus(pubkey); }); };
 	return <>
 		<Title text={t('keys.title')} back={back} />
-		<ul>{state.keys.map(key => <li key={key.pubkey}><button type="button" class="row" aria-pressed={key.pubkey == item.pubkey} onClick={() => { setChosen(key.pubkey); setSaid(''); }}>
-			<Avatar name={key.name} picture={key.picture} color={key.color} small />
-			<span class="grow"><span>{key.name} {key.pubkey == state.active && <span class="chip">{t('keys.in-use')}</span>}</span><span class="mono">{shortNpub(key.pubkey)}</span></span>
-			<span class={`state ${key.damaged ? 'bad' : key.backedUp ? 'ok' : 'warn'}`}>{t(key.damaged ? 'keys.damaged' : key.backedUp ? 'keys.backed-up' : 'keys.no-backup')}</span>
-		</button></li>)}</ul>
 		<div role="status">{said && <div class="note done"><p>{said}</p></div>}</div>
-		{item.damaged && <div class="note danger"><p>{t('keys.damaged.hint', { name: item.name })}</p></div>}
-		<div class="tight">
-			<div class="named"><h2>{item.name}</h2><ColorPicker key={item.pubkey} item={item} reload={reload} /></div>
-			<div class="actions">
-				{item.pubkey != state.active && <button type="button" class="btn sm" onClick={async () => { await call('key.use', { pubkey: item.pubkey }); await reload(); }}>{t('keys.use')}</button>}
-				<button type="button" class="btn sm" onClick={() => setDoing('rename')}>{t('keys.rename')}</button>
-				{!item.backedUp && !item.damaged && <button type="button" class="btn sm" onClick={async () => { await call('key.saved', { pubkey: item.pubkey }); await reload(); }}>{t('keys.have-copy')}</button>}
-				<button type="button" class="btn sm" onClick={() => setDoing('show')}>{t('keys.show')}</button>
-				<button type="button" class="btn sm risky" onClick={() => setDoing('remove')}>{t('remove')}</button>
-			</div>
-			<p class="hint">{t('keys.show.hint')}</p>
-		</div>
-		<div class="actions"><button type="button" class="btn primary wide" onClick={() => setDoing('save')}>{t('keys.save')}</button><button type="button" class="btn" onClick={add}>{t('keys.add')}</button></div>
-		<p class="hint">{t('keys.save.hint')}</p>
+		<Problem text={error} />
+		<ul class="keys" ref={list}>
+			{state.keys.map(key => <li key={key.pubkey} data-at={key.pubkey} tabIndex={-1}>
+				{naming == key.pubkey ? <Rename item={key} onDone={async changed => { if (changed) await reload(); setNaming(''); setFocus(`${key.pubkey}-name`); }} /> : <>
+					<Avatar name={key.name} picture={key.picture} color={key.color} small />
+					<div class="ktext">
+						<div class="line"><span class="name" title={key.name}>{key.name}</span>{key.pubkey == state.active ? <span class="now">{t('keys.in-use')}</span> : <button type="button" class="chip" aria-label={t('you.use-named', { name: key.name })} onClick={() => tell('key.use', key.pubkey)}>{t('you.use')}</button>}</div>
+						<div class="line"><span class="mono" title={npub(key.pubkey)}>{tinyNpub(key.pubkey)}</span><span class={`state ${key.damaged ? 'bad' : key.backedUp ? 'ok' : 'warn'}`}>{t(key.damaged ? 'keys.damaged' : key.backedUp ? 'keys.backed-up' : 'keys.no-backup')}</span></div>
+					</div>
+					<div class="acts">
+						<ColorPicker item={key} reload={reload} />
+						<button type="button" class="ib" data-at={`${key.pubkey}-name`} aria-label={t('keys.rename-named', { name: key.name })} title={t('keys.rename-named', { name: key.name })} onClick={() => { setSaid(''); setNaming(key.pubkey); }}><Icon name="pencil" /></button>
+						<More item={key} go={step => go(step, key.pubkey)} />
+					</div>
+					{key.damaged ? <div class="note danger"><p>{t('keys.damaged.hint', { name: key.name })}</p></div> : !key.backedUp && <div class="under"><button type="button" class="btn sm primary" onClick={() => go('save', key.pubkey)}>{t('you.save')}</button><button type="button" class="link" onClick={() => tell('key.saved', key.pubkey)}>{t('keys.have-one')}</button></div>}
+				</>}
+			</li>)}
+			<li><button type="button" class="addrow" onClick={add}><span aria-hidden="true"><Icon name="plus" /></span>{t('keys.add')}</button></li>
+		</ul>
 	</>;
 };
 

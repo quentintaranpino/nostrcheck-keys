@@ -102,7 +102,7 @@ const words = {
 
 	// All sites
 	'sites.title': 'Sites',
-	'sites.hint': 'The ones that used your keys, and those you chose a key for.',
+	'sites.hint': 'The ones that used your keys or have one assigned.',
 	'sites.none': 'No site has used your keys yet. When one does, it will be here.',
 	'sites.search': 'Search by site',
 	'sites.no-match': 'No site with that name.',

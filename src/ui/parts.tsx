@@ -149,17 +149,17 @@ const Banner = ({ picture, color }: { picture: string; color: number }) => {
 	return <div class={`banner c${color}`} aria-hidden="true">{picture && picture != failed && <img src={picture} alt="" referrerpolicy="no-referrer" onError={() => setFailed(picture)} />}</div>;
 };
 
-interface FieldProps { label: string; value: string; onInput: (value: string) => void; secret?: boolean; fresh?: boolean; mono?: boolean; focus?: boolean; placeholder?: string; hint?: string; action?: ComponentChildren }
+interface FieldProps { label: string; value: string; onInput: (value: string) => void; secret?: boolean; fresh?: boolean; mono?: boolean; focus?: boolean; placeholder?: string; bare?: boolean; hint?: string; action?: ComponentChildren }
 
-const Field = ({ label, value, onInput, secret, fresh, mono, focus, placeholder, hint, action }: FieldProps) => {
+const Field = ({ label, value, onInput, secret, fresh, mono, focus, placeholder, bare, hint, action }: FieldProps) => {
 	const id = useId();
 	const [shown, setShown] = useState(false);
 	const input = useRef<HTMLInputElement>(null);
 	useEffect(() => { if (focus) input.current?.focus(); }, []);
 	return <div class="field">
-		<label for={id}>{label}</label>
+		{!bare && <label for={id}>{label}</label>}
 		<div class="input">
-			<input ref={input} id={id} class={mono ? 'mono' : undefined} type={(secret && !shown ? 'password' : 'text') as 'text'} value={value} placeholder={placeholder} spellcheck={false} autocapitalize="off" autocomplete={secret ? (fresh ? 'new-password' : 'current-password') : 'off'} aria-describedby={hint ? `${id}-hint` : undefined} onInput={event => onInput(event.currentTarget.value)} />
+			<input ref={input} aria-label={bare ? label : undefined} id={id} class={mono ? 'mono' : undefined} type={(secret && !shown ? 'password' : 'text') as 'text'} value={value} placeholder={bare ? label : placeholder} spellcheck={false} autocapitalize="off" autocomplete={secret ? (fresh ? 'new-password' : 'current-password') : 'off'} aria-describedby={hint ? `${id}-hint` : undefined} onInput={event => onInput(event.currentTarget.value)} />
 			{secret && <button type="button" class="btn sm" aria-pressed={shown} aria-label={t('show-field', { field: lower(label) })} onClick={() => setShown(!shown)}>{shown ? t('hide') : t('show')}</button>}
 			{action}
 		</div>

@@ -97,7 +97,7 @@ const es: Record<Key, Message> = {
 	'error.site': 'Eso no es un sitio.',
 
 	'sites.title': 'Sitios',
-	'sites.hint': 'Los que han usado tus claves, y los que tienen una elegida por ti.',
+	'sites.hint': 'Los que han usado tus claves o tienen una asignada.',
 	'sites.none': 'Ningún sitio ha usado tus claves todavía. Cuando uno lo haga, estará aquí.',
 	'sites.search': 'Buscar por sitio',
 	'sites.no-match': 'Ningún sitio se llama así.',

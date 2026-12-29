@@ -1,14 +1,19 @@
 /** The language of what the person reads. What a site gets back is always in English, so it can't tell the language. */
 import { ca } from '../i18n/ca';
+import { de } from '../i18n/de';
 import { en, type Key } from '../i18n/en';
 import { es } from '../i18n/es';
+import { fr } from '../i18n/fr';
+import { it } from '../i18n/it';
+import { ja } from '../i18n/ja';
+import { pt } from '../i18n/pt';
 
 /** One text, or one for each way of counting that the language has. `{name}` is where a value goes. */
-type Message = string | { one: string; other: string; zero?: string; two?: string; few?: string; many?: string };
+type Message = string | { one?: string; other: string; zero?: string; two?: string; few?: string; many?: string };
 type Values = Record<string, string | number>;
 
 /** Each one under its own name. Another language is one more line here, and one more file. */
-const LANGUAGES = { en: ['English', en], es: ['Español', es], ca: ['Català', ca] } as const satisfies Record<string, readonly [string, Record<Key, Message>]>;
+const LANGUAGES = { en: ['English', en], es: ['Español', es], ca: ['Català', ca], de: ['Deutsch', de], fr: ['Français', fr], it: ['Italiano', it], ja: ['日本語', ja], pt: ['Português', pt] } as const satisfies Record<string, readonly [string, Record<Key, Message>]>;
 type Language = keyof typeof LANGUAGES;
 
 const isLanguage = (value: unknown): value is Language => typeof value == 'string' && Object.hasOwn(LANGUAGES, value);
@@ -24,7 +29,8 @@ const setLanguage = (chosen: string, wanted: readonly string[] = globalThis.navi
 /** English dates are written as in Europe, with the day first and 24 hours. */
 const locale = (): string => language == 'en' ? 'en-GB' : language;
 const number = (value: number): string => value.toLocaleString(locale());
-const lower = (text: string): string => text.toLocaleLowerCase(locale());
+/** To go in the middle of a sentence. German keeps the capital letter of its nouns. */
+const lower = (text: string): string => language == 'de' ? text : text.toLocaleLowerCase(locale());
 
 const pick = (key: Key, values: Values): string => {
 	const message: Message = LANGUAGES[language][1][key];

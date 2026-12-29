@@ -113,7 +113,7 @@ const SitesTab = ({ state, open }: { state: AppState; open: (origin: string) => 
 		<div class="tight"><h1>{t('sites.title')}</h1><p class="hint">{t('sites.hint')}</p></div>
 		<Problem text={error} />
 		{rows && !rows.length && <p>{t('sites.none')}</p>}
-		{rows && rows.length > 1 && <Field label={t('sites.search')} value={text} onInput={setText} />}
+		{rows && rows.length > 1 && <Field label={t('sites.search')} value={text} onInput={setText} bare />}
 		{rows && rows.length > 0 && !shown?.length && <p role="status">{t('sites.no-match')}</p>}
 		<ul>{shown?.map(row => {
 			const key = state.keys.find(k => k.pubkey == row.pubkey);

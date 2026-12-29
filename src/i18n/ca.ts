@@ -97,7 +97,7 @@ const ca: Record<Key, Message> = {
 	'error.site': 'Això no és un lloc web.',
 
 	'sites.title': 'Llocs',
-	'sites.hint': 'Els que han fet servir les teves claus, i els que en tenen una de triada per tu.',
+	'sites.hint': 'Els que usen les teves claus o en tenen una d\'assignada.',
 	'sites.none': 'Cap lloc ha fet servir les teves claus encara. Quan un ho faci, serà aquí.',
 	'sites.search': 'Cerca per lloc',
 	'sites.no-match': 'Cap lloc es diu així.',

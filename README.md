@@ -17,7 +17,7 @@ Nostr keys and identity, in your browser. This extension keeps your Nostr keys e
 
 It works with any relay, any file server and any address provider.
 
-It speaks English, Spanish and Catalan. Another language is one more file in `src/i18n` and one in `static/_locales`, and the tests say what is missing.
+It speaks English, Spanish, Catalan, German, French, Italian, Japanese and Portuguese. Another language is one more file in `src/i18n` and one in `static/_locales`, and the tests say what is missing.
 
 ## Build it
 

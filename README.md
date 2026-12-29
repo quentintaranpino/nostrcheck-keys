@@ -56,10 +56,11 @@ Reload the pages that were already open. If you have another signer, turn it off
 |---|---|
 | `storage` | Your encrypted keys, settings and site permissions are kept in the browser |
 | `alarms` | To lock the keys after a time without use |
+| `favicon` | To show the icon of a site from the ones the browser already has. Not in Firefox |
 | `activeTab` | To know which site is in front when you open the popup, and only then |
 | Read and change data on all sites | To offer `window.nostr` to the pages you visit. It adds that object and carries its messages, and does not read the page |
 
-There is no telemetry, no account and no remote code. The extension connects to your relays and your starting relays when you open its panel, when a site wants to replace a profile or a list, and when a site you allowed asks for your relays. It also asks the domain of your address where it points, and loads your profile picture from where it is kept. They see your IP address, as with any Nostr app.
+There is no telemetry, no account and no remote code. The extension connects to your relays and your starting relays when you open its panel, when a site wants to replace a profile or a list, and when a site you allowed asks for your relays. It also asks the domain of your address where it points, and loads your profile picture from where it is kept. The signing window uses a small copy kept in the browser, so nobody is told when you sign. They see your IP address, as with any Nostr app.
 
 The starting relays are `wss://relay.nostrcheck.me`, `wss://relay.damus.io`, `wss://relay.primal.net`, `wss://nos.lol` and `wss://purplepag.es`. You can change them in the settings.
 
@@ -70,7 +71,7 @@ The starting relays are `wss://relay.nostrcheck.me`, `wss://relay.damus.io`, `ws
 - The list of what was signed is encrypted with a key that comes from each private one, so it can't be read while they are locked. Of private messages only how many is kept, and of private windows nothing.
 - They lock after 15 minutes without use, or the time you choose, and when the browser closes. If the stored copy of one is damaged, the others still open.
 - Pages never get a private key. They don't get your public key either until you allow it.
-- A site can be allowed to see your public key and relays, to encrypt messages, and to sign notes, reposts, reactions, comments and live chat without asking, for 30 days at most. Profiles, lists, deletions, sign ins, unknown kinds and reading private messages are asked every time. So is everything from a site without a secure connection, except one on this same computer (`localhost`), and everything in a private window.
+- A site can be allowed to see your public key and relays, to encrypt messages, and to sign notes, reposts, reactions, comments, live chat, relay sign ins, file uploads and sign ins to its own address without asking, for 30 days at most. Profiles, lists, deletions, sign ins to other addresses, unknown kinds and reading private messages are asked every time. So is everything from a site without a secure connection, except one on this same computer (`localhost`), and everything in a private window.
 
 A password doesn't protect you from a program that already controls your computer while the keys are unlocked.
 

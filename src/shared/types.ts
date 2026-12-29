@@ -40,7 +40,9 @@ type Compare =
 	| { state: 'ready'; heard: Heard; first: boolean; older: boolean; ahead: boolean; diff: Diff };
 
 /** What the signing window shows. */
-interface PromptRequest { id: string; origin: string; call: Call; as: string; color: number; pubkey: string; canRemember: boolean; otherKey: boolean; compare: Compare | null; sameSite: number }
+interface PromptRequest { id: string; origin: string; call: Call; as: string; picture: string; color: number; pubkey: string; canRemember: boolean; otherKey: boolean; compare: Compare | null; sameSite: number }
+/** `small` is a copy kept here, empty when the place of the picture doesn't let it be read. */
+interface Face { url: string; small: string; at: number }
 interface PromptView { language: string; locked: boolean; waiting: number; request: PromptRequest | null }
 
 interface RelayEntry { url: string; read: boolean; write: boolean; inbox: boolean }
@@ -49,10 +51,12 @@ type Trust = 'sure' | 'partly' | 'no';
 interface Lists { sure: boolean; trust: { relays: Trust; servers: Trust }; quiet: string[]; answered: number; asked: number; relays: RelayEntry[]; servers: string[]; versions: Record<number, string> }
 interface Identity extends Lists { name: string; address: string; picture: string; ownAsked: number; ownAnswered: number }
 type AddressState = 'yes' | 'no' | 'unknown';
+/** What was read last, shown while it is read again. */
+interface Seen { identity: Identity; address: AddressState | null }
 
 interface AppState { locked: boolean; keys: KeyInfo[]; active: string; settings: Settings }
 interface ReviewPart { kind: number; first: boolean; ahead: boolean; diff: Diff }
 interface Review { token: string; parts: ReviewPart[]; heard: Heard }
 interface Published { kind: number; accepted: number; asked: number }
 
-export type { AddressState, AppState, Call, Compare, Diff, DiffItem, Grant, Heard, Identity, KeyInfo, Lists, LogEntry, NostrEvent, Place, PromptRequest, PromptView, Published, RelayEntry, Review, ReviewPart, Settings, SignedEntry, SiteRow, SiteView, StoredKey, Template, Trust };
+export type { Seen, Face, AddressState, AppState, Call, Compare, Diff, DiffItem, Grant, Heard, Identity, KeyInfo, Lists, LogEntry, NostrEvent, Place, PromptRequest, PromptView, Published, RelayEntry, Review, ReviewPart, Settings, SignedEntry, SiteRow, SiteView, StoredKey, Template, Trust };

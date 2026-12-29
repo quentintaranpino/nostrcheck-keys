@@ -1,11 +1,11 @@
 /** Messages from the pages of the extension. The sender is checked before they get here. */
 import { t } from '../shared/i18n';
 import { isObject } from '../shared/validate';
-import { addressState } from './nip05';
+import { refreshFace } from './faces';
 import { revoke } from './grants';
 import * as identity from './identity';
 import { dropKey, forgetRelays, refresh } from './requests';
-import { loadLanguage, read, saveSettings } from './store';
+import { loadLanguage, note, read, saveSettings } from './store';
 import * as sites from './sites';
 import * as vault from './vault';
 
@@ -17,8 +17,8 @@ const needsOpen = (run: Handler): Handler => async input => {
 };
 
 const HANDLERS: Record<string, Handler> = {
-	state: vault.state,
-	unlock: async ({ password }) => { await vault.unlock(password); await refresh(); },
+	state: async () => { const state = await vault.state(); if (!state.locked) refreshFace(state.active); return state; },
+	unlock: async ({ password }) => { await vault.unlock(password); await refresh(); refreshFace(await read('active')); },
 	lock: vault.lock,
 	// For whoever forgot the password, so they work while it is locked.
 	'key.sealed': ({ pubkey }) => vault.sealedCopy(pubkey),
@@ -31,16 +31,17 @@ const HANDLERS: Record<string, Handler> = {
 	'key.reveal': needsOpen(({ pubkey, password }) => vault.reveal(pubkey, password)),
 	'key.export': needsOpen(({ pubkey, password, filePassword }) => vault.exportKey(pubkey, password, filePassword)),
 	'key.saved': needsOpen(({ pubkey }) => vault.markSaved(pubkey)),
-	site: needsOpen(({ origin }) => sites.view(origin)),
+	site: needsOpen(async ({ origin }) => { const view = await sites.view(origin); refreshFace(view.pubkey); return view; }),
 	'site.key': needsOpen(({ origin, pubkey }) => sites.choose(origin, pubkey)),
 	'site.forget': needsOpen(({ origin }) => sites.forget(origin)),
 	sites: needsOpen(sites.all),
 	'sites.revoke': needsOpen(({ origin, pubkey, what }) => revoke(origin, pubkey, what)),
 	settings: needsOpen(saveSettings),
 	identity: needsOpen(identity.load),
-	address: needsOpen(async ({ address }) => addressState(String(address ?? ''), await read('active'))),
+	'identity.seen': needsOpen(identity.seen),
+	address: needsOpen(async ({ address }) => identity.addressOf(String(address ?? ''))),
 	review: needsOpen(input => identity.review(input.what == 'servers' ? 'servers' : 'relays', input)),
-	publish: needsOpen(async ({ token }) => { try { return await identity.publishPlan(token); } finally { forgetRelays(); } }),
+	publish: needsOpen(async ({ token }) => { try { return await identity.publishPlan(token); } finally { forgetRelays(); await note('seen', {}); } }),
 };
 
 const internal = async (message: unknown): Promise<unknown> => {

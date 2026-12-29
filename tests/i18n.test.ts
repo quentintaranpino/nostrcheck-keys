@@ -39,7 +39,7 @@ test('numbers and plurals as each one writes them', () => {
 });
 
 test('a value that looks like a text with holes goes in as it is', () => {
-	expect(t('site.knows', { name: '{host} $& <b>' })).toBe('knows you as {host} $& <b>');
+	expect(t('site.knows', { name: '{host} $& <b>' })).toBe('You are {host} $& <b> here');
 	expect(pieces('keys.kept.hint').filter((_, i) => i % 2)).toEqual(['file']);
 });
 

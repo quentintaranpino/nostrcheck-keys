@@ -5,21 +5,21 @@ import { setLanguage, t } from '../shared/i18n';
 import type { AppState } from '../shared/types';
 import { Forgot, KeyForm, KeysTab } from './keys';
 import { ListsTab } from './lists';
-import { Icon, Top, Unlock, api, call, fitPopup } from './parts';
+import { Icon, Top, Unlock, api, call, fitPopup, sameVersion } from './parts';
 import { SettingsPage } from './settings';
 import { NoSite, SitePage, SitesTab } from './site';
 import { YouTab } from './you';
 
 const TABS = [['site', 'tab.site'], ['you', 'tab.you'], ['sites', 'tab.sites']] as const;
 type Page = typeof TABS[number][0] | 'keys' | 'save' | 'relays' | 'servers' | 'add' | 'settings';
-interface Front { origin: string; tab?: number }
+interface Front { origin: string; tab?: number; icon?: string }
 
 /** The page behind the popup. The browser says which one only when the person opens the popup. */
 const frontSite = async (): Promise<Front> => {
 	try {
 		const [tab] = await api.tabs.query({ active: true, currentWindow: true });
 		const { origin, protocol } = new URL(tab?.url || '');
-		if (protocol == 'https:' || protocol == 'http:') return { origin, tab: tab.id };
+		if (protocol == 'https:' || protocol == 'http:') return { origin, tab: tab.id, icon: tab.favIconUrl };
 	} catch { /* not a page */ }
 	return { origin: '' };
 };
@@ -37,7 +37,7 @@ const App = () => {
 	};
 	useEffect(() => {
 		frontSite().then(async found => { setFront(found); if (!found.origin) setPage('you'); await reload(); });
-		api.runtime.onMessage.addListener((message: { event?: string }) => { if (message.event == 'locked') reload(); });
+		api.runtime.onMessage.addListener((message: { event?: string }) => { if (message.event == 'locked' || message.event == 'faces') reload(); });
 	}, []);
 
 	if (!state) return <Top title="nostrcheck keys" />;
@@ -61,7 +61,7 @@ const App = () => {
 			<button type="button" class="btn plain" aria-label={t('settings')} title={t('settings')} aria-pressed={page == 'settings'} onClick={() => go('settings')}><Icon name="settings" /></button>
 		</Top>
 		<div class="page" id="panel" key={`${page} ${other} ${active.pubkey} ${state.settings.language}`}>
-			{page == 'site' && (front.origin ? <SitePage origin={front.origin} tab={front.tab} state={state} /> : <NoSite />)}
+			{page == 'site' && (front.origin ? <SitePage origin={front.origin} tab={front.tab} icon={front.icon} state={state} /> : <NoSite />)}
 			{page == 'sites' && (other ? <SitePage origin={other} tab={other == front.origin ? front.tab : undefined} state={state} back={() => setOther('')} /> : <SitesTab state={state} open={setOther} />)}
 			{tab == 'you' && <main class="body">
 				{page == 'you' && <YouTab state={state} active={active} reload={reload} go={go} />}
@@ -77,5 +77,6 @@ const App = () => {
 	</>;
 };
 
+sameVersion();
 fitPopup();
 render(<App />, document.getElementById('app')!);

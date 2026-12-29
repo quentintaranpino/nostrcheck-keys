@@ -4,11 +4,13 @@ import { compareEvents, isSame } from '../shared/diff';
 import { t } from '../shared/i18n';
 import { isPublic, isRelayUrl, isServerUrl, nextInbox, nextRelayList, nextServers, normUrl, readProfile, readRelays, readServers, type Next } from '../shared/lists';
 import { plain } from '../shared/text';
-import type { Identity, NostrEvent, Published, RelayEntry, Review, ReviewPart } from '../shared/types';
+import type { AddressState, Identity, Seen, NostrEvent, Published, RelayEntry, Review, ReviewPart } from '../shared/types';
 import { isObject } from '../shared/validate';
 import { now } from './api';
+import { saveFace } from './faces';
+import { addressState } from './nip05';
 import { publish, readLatest, type Current } from './relays';
-import { change, note, read, recall } from './store';
+import { note, read, recall } from './store';
 import { withSecret } from './vault';
 
 const LISTS = [10002, 10050, 10063];
@@ -25,20 +27,36 @@ const activeKey = async (): Promise<string> => {
 	return pubkey;
 };
 
+const seen = async (): Promise<Seen | null> => (await recall<Record<string, Seen>>('seen'))?.[await activeKey()] || null;
+
+const keep = async (pubkey: string, next: Seen): Promise<void> => note('seen', { ...await recall<Record<string, Seen>>('seen'), [pubkey]: next });
+
+const addressOf = async (address: string): Promise<AddressState> => {
+	const pubkey = await activeKey();
+	const state = await addressState(address, pubkey);
+	const last = await seen();
+	if (last?.identity.address == address) await keep(pubkey, { ...last, address: state });
+	return state;
+};
+
 const load = async (): Promise<Identity> => {
 	const pubkey = await activeKey();
 	const current = await readLatest(pubkey, [0, ...LISTS], (await read('settings')).relays);
 	const { events, heard, quiet, trust } = current;
 	const profile = readProfile(events.get(0));
 	// So the other pages can show the picture without asking the relays.
-	if ((events.has(0) || trust(0) == 'sure') && (await read('faces'))[pubkey] != profile.picture) await change('faces', faces => ({ ...faces, [pubkey]: profile.picture }));
-	return {
+	if (events.has(0) || trust(0) == 'sure') saveFace(pubkey, profile.picture);
+	const identity: Identity = {
 		sure: trust(0, ...LISTS) == 'sure', trust: { relays: trust(10002, 10050), servers: trust(10063) }, quiet,
 		answered: heard.answered, asked: heard.asked, ownAsked: heard.ownAsked, ownAnswered: heard.ownAnswered,
 		name: plain(profile.name, 60), address: plain(profile.address, 200), picture: profile.picture,
 		relays: readRelays(events.get(10002), events.get(10050)), servers: readServers(events.get(10063)),
 		versions: Object.fromEntries([...events].map(([kind, event]) => [kind, event.id])),
 	};
+	// A bad moment of the relays doesn't take the place of a good answer.
+	const last = await seen();
+	if (identity.sure || !last) await keep(pubkey, { identity, address: last?.identity.address == identity.address ? last.address : null });
+	return identity;
 };
 
 const readEntries = (value: unknown): RelayEntry[] => (Array.isArray(value) ? value : []).slice(0, 50).filter(isObject).filter(r => isRelayUrl(r.url))
@@ -99,4 +117,4 @@ const publishPlan = async (token: unknown): Promise<Published[]> => {
 	return results;
 };
 
-export { load, publishPlan, review };
+export { addressOf, seen, load, publishPlan, review };

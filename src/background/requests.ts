@@ -83,7 +83,7 @@ const view = async (): Promise<PromptView> => {
 	const locked = await isLocked();
 	const { id, origin, call, pubkey, compare, otherKey, incognito } = first;
 	const key = colored(await read('keys')).find(k => k.pubkey == pubkey);
-	return { language, locked, waiting: queue.length, request: { id, origin, call, as: key?.name || '', color: key?.color || 0, pubkey, compare, otherKey, canRemember: !incognito && isSecure(origin) && canRemember(call), sameSite: queue.filter(p => p.origin == origin).length } };
+	return { language, locked, waiting: queue.length, request: { id, origin, call, as: key?.name || '', color: key?.color || 0, picture: locked ? '' : (await read('faces'))[pubkey]?.small || '', pubkey, compare, otherKey, canRemember: !incognito && isSecure(origin) && canRemember(call, origin), sameSite: queue.filter(p => p.origin == origin).length } };
 };
 
 const settle = (item: Pending, how: (item: Pending) => void): void => {

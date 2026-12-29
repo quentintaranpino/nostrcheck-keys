@@ -8,13 +8,13 @@ const sign = (kind: number, created_at = Math.floor(Date.now() / 1000)): Call =>
 const decrypt: Call = { method: 'nip44.decrypt', peer: A, text: 'x' };
 
 test('only low risk kinds can be remembered', async () => {
-	for (const kind of [1, 6, 7, 16, 1111]) expect(canRemember(sign(kind))).toBe(true);
-	for (const kind of [0, 3, 4, 5, 10002, 10050, 10063, 22242, 24242, 27235, 30023, 31234, 65000]) {
-		expect(canRemember(sign(kind))).toBe(false);
+	for (const kind of [1, 6, 7, 16, 1111]) expect(canRemember(sign(kind), SITE)).toBe(true);
+	for (const kind of [0, 3, 4, 5, 10002, 10050, 10063, 24242, 27235, 30023, 31234, 65000]) {
+		expect(canRemember(sign(kind), SITE)).toBe(false);
 		await allow(SITE, A, sign(kind), 3600);
 		expect(await isAllowed(SITE, A, sign(kind))).toBe(false);
 	}
-	expect(canRemember(decrypt)).toBe(false);
+	expect(canRemember(decrypt, SITE)).toBe(false);
 	await allow(SITE, A, decrypt, 3600);
 	expect(await list()).toEqual([]);
 });
@@ -66,4 +66,15 @@ test('a clock set back does not make a permission last longer', async () => {
 	// One from before the date it was given was kept.
 	await chrome.storage.local.set({ grants: [{ origin: SITE, pubkey: A, what: 'key', expires: Math.floor(Date.now() / 1000) + 200 * 86400 }] });
 	expect(await isAllowed(SITE, A, { method: 'getPublicKey' })).toBe(false);
+});
+
+test('a sign in is remembered only for the site itself, and never to delete files', async () => {
+	const event = (kind: number, tags: string[][]) => ({ method: 'signEvent', event: { ...(sign(kind) as { event: object }).event, tags } }) as never;
+	const own = event(27235, [['u', `${SITE}/api/login`], ['method', 'POST']]);
+	await allow(SITE, A, own, 7 * 86400);
+	expect(await isAllowed(SITE, A, own)).toBe(true);
+	for (const tags of [[['u', 'https://other.example/api']], [['u', SITE], ['u', 'https://other.example']], [['u', `${SITE}.evil.example/`]], []]) expect(await isAllowed(SITE, A, event(27235, tags))).toBe(false);
+	await allow(SITE, A, event(24242, [['t', 'upload']]), 3600);
+	expect(await isAllowed(SITE, A, event(24242, [['t', 'upload']]))).toBe(true);
+	for (const tags of [[['t', 'delete']], [['t', 'upload'], ['t', 'delete']], []]) expect(await isAllowed(SITE, A, event(24242, tags))).toBe(false);
 });

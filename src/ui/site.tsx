@@ -19,14 +19,14 @@ const untilOf = (seconds: number): string => {
 
 const HOW = { asked: ['', 'log.asked'], free: ['warn', 'log.free'], no: ['bad', 'log.no'] } as const;
 
-const Signed = ({ view, state, back }: { view: SiteView; state: AppState; back: () => void }) => {
+const Signed = ({ view, state, icon, back }: { view: SiteView; state: AppState; icon?: string; back: () => void }) => {
 	const days = new Map<string, SignedEntry[]>();
 	for (const entry of view.signed) { const day = dayOf(new Date(entry.at * 1000)); days.set(day, [...days.get(day) || [], entry]); }
 	const key = state.keys.find(k => k.pubkey == view.pubkey);
 	const today = dayOf(new Date()), yesterday = dayOf(new Date(Date.now() - 86400000));
 	const dayName = (day: string): string => day == today ? t('log.today') : day == yesterday ? t('log.yesterday') : new Date(day).toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
 	return <>
-		<div class={`band c${key?.color || 0} low flat`}><SiteMark origin={view.origin} /><div class="tight"><h1>{t('log.title')}</h1><p>{t('log.as', { host: hostOf(view.origin), name: key?.name || '' })}</p></div><button type="button" class="btn over" onClick={back}>{t('back')}</button></div>
+		<div class={`band c${key?.color || 0}`}><SiteMark origin={view.origin} icon={icon} /><div class="tight"><h1>{t('log.title')}</h1><p>{t('log.as', { host: hostOf(view.origin), name: key?.name || '' })}</p></div><button type="button" class="btn over" onClick={back}>{t('back')}</button></div>
 		<main class="body">
 			{!view.signed.length && <p>{t('log.none')}</p>}
 			{[...days].map(([day, entries]) => <section key={day}><h2 class="small">{dayName(day)}</h2><ul>{entries.map((entry, i) => {
@@ -51,7 +51,7 @@ const Choose = ({ view, state, onPick, back }: { view: SiteView; state: AppState
 </main>;
 
 /** `tab` is the page in front, when it is of this site. */
-const SitePage = ({ origin, state, tab, back }: { origin: string; state: AppState; tab?: number; back?: () => void }) => {
+const SitePage = ({ origin, state, tab, icon, back }: { origin: string; state: AppState; tab?: number; icon?: string; back?: () => void }) => {
 	const [view, setView] = useState<SiteView | null>(null);
 	const [page, setPage] = useState<'' | 'choose' | 'signed'>('');
 	const [changed, setChanged] = useState(false);
@@ -59,7 +59,7 @@ const SitePage = ({ origin, state, tab, back }: { origin: string; state: AppStat
 	const load = async (): Promise<void> => { setView(await call<SiteView>('site', { origin })); };
 	useEffect(() => { run(load); }, [origin]);
 	if (!view) return <main class="body"><Problem text={error} /></main>;
-	if (page == 'signed') return <Signed view={view} state={state} back={() => setPage('')} />;
+	if (page == 'signed') return <Signed view={view} state={state} icon={icon} back={() => setPage('')} />;
 	if (page == 'choose') return <Choose view={view} state={state} back={() => setPage('')} onPick={pubkey => run(async () => {
 		setPage('');
 		if (pubkey == view.pubkey) return;
@@ -74,11 +74,9 @@ const SitePage = ({ origin, state, tab, back }: { origin: string; state: AppStat
 	const stop = (grant: Grant): Promise<void> => run(async () => { await call('sites.revoke', { origin, pubkey: grant.pubkey, what: grant.what }); await load(); });
 	const isWeb = origin.startsWith('https:') || /^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(origin);
 	return <>
-		<Band color={key.color} name={key.name} picture={key.picture} origin={origin}>
-			<div class="said"><div class="grow"><h1 class="site">{hostOf(origin)}</h1><p>{t(view.knows ? 'site.knows' : 'site.would', { name: key.name })}</p></div>
-				{back ? <button type="button" class="btn over" onClick={back}>{t('back')}</button> : null}
-				{state.keys.length > 1 && <button type="button" class="btn over" onClick={() => setPage('choose')}>{t('site.change')}</button>}
-			</div>
+		<Band title color={key.color} name={key.name} picture={key.picture} origin={origin} icon={icon} text={t(view.knows ? 'site.knows' : 'site.would', { name: key.name })}>
+			{back ? <button type="button" class="btn over" onClick={back}>{t('back')}</button> : null}
+			{state.keys.length > 1 && <button type="button" class="btn over" onClick={() => setPage('choose')}>{t('site.change')}</button>}
 		</Band>
 		<main class="body">
 			<Problem text={error} />

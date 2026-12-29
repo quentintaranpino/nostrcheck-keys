@@ -11,7 +11,7 @@ for (const target of ['chromium', 'firefox']) {
 	await mkdir(out, { recursive: true });
 	await build({
 		entryPoints: { background: 'src/background/index.ts', bridge: 'src/content/bridge.ts', provider: 'src/content/provider.ts', popup: 'src/ui/popup.tsx', prompt: 'src/ui/prompt.tsx', ui: 'src/ui/ui.css' },
-		outdir: out, bundle: true, format: 'iife', target: ['chrome116', 'firefox128'], jsx: 'automatic', jsxImportSource: 'preact', external: ['icons/*'], charset: 'utf8', legalComments: 'inline', logLevel: 'warning',
+		outdir: out, bundle: true, format: 'iife', target: ['chrome116', 'firefox128'], jsx: 'automatic', jsxImportSource: 'preact', external: ['icons/*'], define: { VERSION: JSON.stringify(version) }, charset: 'utf8', legalComments: 'inline', logLevel: 'warning',
 	});
 	await cp('static/icons', `${out}/icons`, { recursive: true });
 	await cp('static/_locales', `${out}/_locales`, { recursive: true });

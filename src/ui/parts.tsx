@@ -61,26 +61,46 @@ const fitPopup = (): void => {
 	later();
 };
 
+declare const VERSION: string;
+
+/** The files were replaced and the background is still the one from before. Both have to be the same. */
+const sameVersion = (): void => { if (VERSION != api.runtime.getManifest().version) api.runtime.reload(); };
+
 const hostOf = (origin: string): string => origin.replace(/^https:\/\//, '');
 
-/** The letter of a site. Asking for its icon would tell someone which sites are used. */
-const SiteMark = ({ origin, small }: { origin: string; small?: boolean }) => {
-	let letter = '?';
-	try { letter = new URL(origin).hostname.replace(/^www\./, '')[0] || '?'; } catch { /* no letter */ }
-	return <span class={small ? 'mk sm' : 'mk'} aria-hidden="true">{letter}</span>;
+/** The icon the browser already has. Asking the site for it would tell it. */
+const iconOf = (origin: string): string => {
+	if (!api.runtime.getManifest().permissions?.includes('favicon' as chrome.runtime.ManifestPermission)) return '';
+	return `${api.runtime.getURL('_favicon/')}?pageUrl=${encodeURIComponent(`${origin}/`)}&size=64`;
 };
 
-/** A key and a site, one in front of the other, over the color of the key. */
-const Band = ({ color, grave, name, picture, origin, small, children }: { color: number; grave?: boolean; name: string; picture?: string; origin: string; small?: boolean; children: ComponentChildren }) => <div class={`band ${grave ? 'grave' : `c${color}`}${small ? ' low' : ''}`}>
-	<div class="pair" aria-hidden="true"><Avatar name={name} picture={picture} color={color} /><span class="way" /><SiteMark origin={origin} /></div>
+/** The icon of a site, or its letter. `icon` is the one of the tab, for browsers that don't give the others. */
+const SiteMark = ({ origin, icon, small }: { origin: string; icon?: string; small?: boolean }) => {
+	const [failed, setFailed] = useState('');
+	const src = iconOf(origin) || (icon?.startsWith('data:image/') ? icon : '');
+	let letter = '?';
+	try { letter = new URL(origin).hostname.replace(/^www\./, '')[0] || '?'; } catch { /* no letter */ }
+	return <span class={small ? 'mk sm' : 'mk'} aria-hidden="true">{src && src != failed ? <img src={src} alt="" onError={() => setFailed(src)} /> : letter}</span>;
+};
+
+/** The site, and under it the key it gets, over the color of that key. */
+const Band = ({ color, grave, name, picture, origin, icon, title, text, hint, children }: { color: number; grave?: boolean; name: string; picture?: string; origin: string; icon?: string; title?: boolean; text: string; hint?: string; children?: ComponentChildren }) => <div class={`band ${grave ? 'grave' : `c${color || 0}`}`}>
+	<SiteMark origin={origin} icon={icon} />
+	<div class="tight">
+		{title ? <h1 class="site">{hostOf(origin)}</h1> : <span class="site host">{hostOf(origin)}</span>}
+		<p class="as" title={hint}><Avatar name={name} picture={picture} color={color} small /><span>{text}</span></p>
+	</div>
 	{children}
 </div>;
 
 /** The picture, or the first letter while there is none or if it doesn't load. */
 const Avatar = ({ name, picture, small, color }: { name: string; picture?: string; small?: boolean; color?: number }) => {
 	const [failed, setFailed] = useState('');
-	return <span class={`av${small ? ' sm' : ''}${color == undefined ? '' : ` c${color}`}`} aria-hidden="true">
-		{picture && picture != failed ? <img src={picture} alt="" referrerpolicy="no-referrer" onError={() => setFailed(picture)} /> : [...name.trim()][0]?.toUpperCase() || '?'}
+	const [ready, setReady] = useState('');
+	const shown = !!picture && picture != failed;
+	const waiting = shown && ready != picture && !picture.startsWith('data:');
+	return <span class={`av${small ? ' sm' : ''}${color == undefined ? '' : ` c${color}`}${waiting ? ' sk' : ''}`} aria-hidden="true">
+		{shown ? <img src={picture} alt="" onLoad={() => setReady(picture)} referrerpolicy="no-referrer" onError={() => setFailed(picture)} /> : [...name.trim()][0]?.toUpperCase() || '?'}
 	</span>;
 };
 
@@ -148,4 +168,4 @@ const Long = ({ text, step, code }: { text: string; step: number; code?: boolean
 /** Back to where the person came from, with the name of the page. */
 const Title = ({ text, back, children }: { text: string; back: () => void; children?: ComponentChildren }) => <div class="title"><button type="button" class="btn plain" aria-label={t('back')} onClick={back}><Icon name="back" /></button><div class="tight"><h1>{text}</h1>{children}</div></div>;
 
-export { Avatar, Band, Changes, Doubt, Field, Icon, fitPopup, Long, Problem, Rich, SiteMark, Title, Top, Unlock, hostOf, number, api, call, useTask };
+export { sameVersion, Avatar, Band, Changes, Doubt, Field, Icon, fitPopup, Long, Problem, Rich, SiteMark, Title, Top, Unlock, hostOf, number, api, call, useTask };

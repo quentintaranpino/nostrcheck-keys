@@ -14,13 +14,28 @@ const npubOfHex = (text: string): string => {
 	try { return shortNpub(getPublicKey(hexToBytes(text.trim().toLowerCase()))); } catch { return ''; }
 };
 
-const CopyButton = ({ text, label }: { text: string; label: string }) => {
+const useCopy = (text: string): { said: string; copy: () => Promise<void> } => {
 	const [said, setSaid] = useState('');
 	const copy = async (): Promise<void> => {
 		try { await navigator.clipboard.writeText(text); setSaid(t('copied')); } catch { setSaid(t('not-copied')); }
 		setTimeout(() => setSaid(''), 2000);
 	};
+	return { said, copy };
+};
+
+const CopyButton = ({ text, label }: { text: string; label: string }) => {
+	const { said, copy } = useCopy(text);
 	return <button type="button" class="btn sm" aria-label={label} onClick={copy}><span aria-live="polite">{said || t('copy')}</span></button>;
+};
+
+/** The public key, copied by pressing on it. */
+const PublicKey = ({ pubkey }: { pubkey: string }) => {
+	const full = npub(pubkey);
+	const { said, copy } = useCopy(full);
+	return <button type="button" class="row pub" title={t('you.public-key.copy')} onClick={copy}>
+		<span class="grow"><span class="hint">{t('you.public-key')}</span><span class="mono">{`${full.slice(0, 20)}…${full.slice(-10)}`}</span></span>
+		<span class={said ? 'state ok' : 'hint'} aria-live="polite">{said || t('copy')}</span>
+	</button>;
 };
 
 /** A new key or one that already exists. The first one also sets the password. */
@@ -215,4 +230,4 @@ const KeysTab = ({ state, reload, add, back, saving }: { state: AppState; reload
 	</>;
 };
 
-export { CopyButton, Forgot, KeyForm, KeysTab };
+export { PublicKey, CopyButton, Forgot, KeyForm, KeysTab };

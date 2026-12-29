@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { t, type Key } from '../shared/i18n';
-import { npub } from '../shared/text';
-import type { AddressState, AppState, Identity, KeyInfo } from '../shared/types';
-import { CopyButton } from './keys';
+import type { AddressState, AppState, Identity, KeyInfo, Seen } from '../shared/types';
+import { PublicKey } from './keys';
 import { Avatar, Problem, call, hostOf, useTask } from './parts';
 
 const ADDRESS: Record<AddressState, [string, Key]> = {
@@ -20,15 +19,18 @@ const YouTab = ({ state, active, reload, go }: { state: AppState; active: KeyInf
 	const others = state.keys.filter(key => key.pubkey != active.pubkey);
 	useEffect(() => {
 		run(async () => {
+			const before = await call<Seen | null>('identity.seen');
+			if (before) { setIdentity(before.identity); setAddress(before.address); }
 			const found = await call<Identity>('identity');
+			if (!found.sure && before?.identity.sure) return;
+			if (found.address != before?.identity.address) setAddress(null);
 			setIdentity(found);
-			if (found.picture != active.picture) reload();
 			if (found.address) setAddress(await call<AddressState>('address', { address: found.address }));
 		});
 	}, []);
 
-	const full = npub(active.pubkey);
 	const name = identity?.name || active.name;
+	const waiting = !identity && !error;
 	const relays = identity?.relays || [];
 	const writes = relays.filter(r => r.write).length;
 	const inbox = relays.filter(r => r.inbox).length;
@@ -36,16 +38,17 @@ const YouTab = ({ state, active, reload, go }: { state: AppState; active: KeyInf
 	const missing = identity && !identity.sure ? t('you.not-enough') : '';
 	return <>
 		<div class="id">
-			<Avatar name={name} picture={identity?.picture ?? active.picture} color={active.color} />
+			<Avatar name={name} picture={active.picture} color={active.color} />
 			<div>
 				<h1>{name}</h1>
-				{!identity && !error && <span class="hint" role="status">{t('you.reading')}</span>}
+				{waiting && <><span class="sk line" /><span class="sk line short" /><span class="unseen" role="status">{t('you.reading')}</span></>}
 				{identity && (identity.address ? <span>{identity.address}</span> : <span class="hint">{identity.versions[0] ? t('you.no-address') : missing || t('you.no-profile')}</span>)}
 				{identity?.address && (address ? <span class={`state ${ADDRESS[address][0]}`}>{t(ADDRESS[address][1])}</span> : <span class="state idle">{t('you.address.asking')}</span>)}
 			</div>
 		</div>
-		<div class="row flush"><div class="grow"><span class="hint">{t('you.public-key')}</span><span class="mono">{`${full.slice(0, 20)}…${full.slice(-10)}`}</span></div><CopyButton text={full} label={t('you.public-key.copy')} /></div>
+		<PublicKey pubkey={active.pubkey} />
 		<Problem text={error} />
+		{waiting && <div aria-hidden="true">{[0, 1].map(n => <div class="row" key={n}><div class="grow"><span class="sk line short" /><span class="sk line" /></div><span class="sk block" /></div>)}</div>}
 		{identity && <div>
 			<div class="row">
 				<div class="grow"><span>{relays.length ? t('relays-n', { n: relays.length }) : t('you.no-relays')}</span><span class="hint">{relays.length ? t('you.relays', { write: writes, inbox }) : missing || t('you.no-relays.hint')}</span></div>

@@ -7,29 +7,29 @@ import { lower, setLanguage, t, type Key } from '../shared/i18n';
 import { kindName } from '../shared/kinds';
 import { plain, shortNpub } from '../shared/text';
 import type { Compare, PromptRequest, PromptView } from '../shared/types';
-import { Band, Changes, Doubt, Long, Top, Unlock, api, fitPopup, hostOf, number } from './parts';
+import { Band, Changes, Doubt, Long, Top, Unlock, api, fitPopup, number, sameVersion } from './parts';
 
-const TIMES: [number, Key][] = [[0, 'ask.once'], [3600, 'ask.hour'], [86400, 'ask.day'], [30 * 86400, 'ask.month']];
+const TIMES: [number, Key][] = [[3600, 'ask.hour'], [86400, 'ask.day'], [7 * 86400, 'ask.week'], [30 * 86400, 'ask.month']];
 // A window that has just changed must not take a click meant for what was there before.
 const PAUSE = 700;
 
 // The popup has the size of what is in it, and a window the one the person gave it.
 if (location.search == '?popup') { document.body.classList.add('inside'); fitPopup(); }
 
+sameVersion();
+
 const port = api.runtime.connect({ name: 'prompt' });
 port.onDisconnect.addListener(() => window.close());
 setInterval(() => { try { port.postMessage({ ping: true }); } catch { window.close(); } }, 20000);
 
-const Asker = ({ request, grave }: { request: PromptRequest; grave?: boolean }) => <Band color={request.color} grave={grave} name={request.as} origin={request.origin} small>
-	<div class="asker"><span class="host">{hostOf(request.origin)}</span><p title={shortNpub(request.pubkey)}>{t('ask.as', { name: request.as })}</p></div>
-</Band>;
+const Asker = ({ request, grave }: { request: PromptRequest; grave?: boolean }) => <Band color={request.color} grave={grave} name={request.as} picture={request.picture} origin={request.origin} text={t('ask.as', { name: request.as })} hint={shortNpub(request.pubkey)} />;
 
 const graveTitle = (kind: number, { before, after, removed }: Extract<Compare, { state: 'ready' }>['diff']): string => kind == 3 ? after ? t('grave.follows.some', { n: removed }) : t('grave.follows.all') : after || !before || kind == 0 ? '' : t('grave.empty');
 
 const Request = ({ request, waiting }: { request: PromptRequest; waiting: number }) => {
 	const { id, origin, call, compare, otherKey } = request;
 	const [full, setFull] = useState(false);
-	const [seconds, setSeconds] = useState(request.canRemember && (call.method == 'getPublicKey' || call.method == 'getRelays') ? 30 * 86400 : 0);
+	const [seconds, setSeconds] = useState(30 * 86400);
 	const [ready, setReady] = useState(false);
 	const heading = useRef<HTMLHeadingElement>(null);
 	useEffect(() => { heading.current?.focus(); }, []);
@@ -44,11 +44,15 @@ const Request = ({ request, waiting }: { request: PromptRequest; waiting: number
 	const url = new URL(origin);
 	const isLocal = ['localhost', '127.0.0.1'].includes(url.hostname);
 	const event = call.method == 'signEvent' ? call.event : null;
-	const answer = (how: string): void => port.postMessage({ id, answer: how, seconds });
+	const answer = (how: string, time = 0): void => port.postMessage({ id, answer: how, seconds: time });
 	const blocked = otherKey || !!compare && compare.state != 'ready';
 	const diff = compare?.state == 'ready' ? compare.diff : null;
 	const grave = !!event && !!diff && isGrave(event.kind, diff);
-	const allow = t(!event ? 'ask.allow' : grave ? 'ask.sign-anyway' : seconds ? 'ask.sign' : 'ask.sign-once');
+	const keeps = request.canRemember && !blocked;
+	// To see the public key, going on allowing it is what is usual.
+	const mainKeep = keeps && (call.method == 'getPublicKey' || call.method == 'getRelays');
+	const allow = t(event ? grave ? 'ask.sign-anyway' : 'ask.sign-once' : keeps ? 'ask.allow-once' : 'ask.allow');
+	const main = `btn key c${request.color || 0} wide`;
 	return <>
 		<Asker request={request} grave={grave} />
 		<main class="body">
@@ -76,14 +80,15 @@ const Request = ({ request, waiting }: { request: PromptRequest; waiting: number
 			{event && full && <Long text={plain(JSON.stringify({ ...event, pubkey: request.pubkey }, null, 2), Infinity)} step={100000} code />}
 		</main>
 		<footer class="foot">
-			{request.canRemember && !otherKey && <div class="field">
+			{keeps && <div class="field">
 				<label for="remember">{event ? t('ask.free.sign', { what: lower(kindName(event.kind)) }) : t(call.method.endsWith('encrypt') ? 'ask.free.encrypt' : 'ask.free.key')}</label>
-				<select id="remember" value={seconds} onChange={e => setSeconds(Number(e.currentTarget.value))}>{TIMES.map(([value, text]) => <option value={value} key={value}>{t(text)}</option>)}</select>
+				<div class="keep"><button type="button" class={mainKeep ? main : 'btn wide'} disabled={!ready} onClick={() => answer('allow', seconds)}>{t(event ? 'ask.keep' : 'ask.allow')}</button><select id="remember" value={seconds} onChange={e => setSeconds(Number(e.currentTarget.value))}>{TIMES.map(([value, text]) => <option value={value} key={value}>{t(text)}</option>)}</select></div>
 			</div>}
+			{event && !request.canRemember && !compare && !blocked && <p class="hint">{t('ask.always')}</p>}
 			<div class="actions">
 				{grave && !blocked && <button type="button" class="btn risky wide" disabled={!ready} onClick={() => answer('allow')}>{allow}</button>}
 				<button type="button" class={`btn wide${grave ? ' primary' : ''}`} onClick={() => answer('reject')}>{t('ask.reject')}</button>
-				{!grave && !blocked && <button type="button" class={`btn key c${request.color} wide`} disabled={!ready} onClick={() => answer('allow')}>{allow}</button>}
+				{!grave && !blocked && <button type="button" class={mainKeep ? 'btn wide' : main} disabled={!ready} onClick={() => answer('allow')}>{allow}</button>}
 			</div>
 			{waiting > 1 && <div class="actions spread"><span class="hint">{t('ask.waiting', { n: waiting - 1 })}</span>{request.sameSite > 1 && <button type="button" class="btn sm" onClick={() => answer('stop')}>{t('ask.reject-all')}</button>}</div>}
 		</footer>

@@ -1,10 +1,10 @@
 /** What is kept on disk. Keys are only here encrypted. */
 import { isLanguage, setLanguage, t } from '../shared/i18n';
 import { isRelayUrl, normUrl } from '../shared/lists';
-import type { Grant, Place, Settings, StoredKey } from '../shared/types';
+import type { Face, Grant, Place, Settings, StoredKey } from '../shared/types';
 import { api } from './api';
 
-interface Stored { keys: StoredKey[]; active: string; grants: Grant[]; settings: Settings; place: Place | null; sites: Record<string, string>; log: Record<string, string>; faces: Record<string, string> }
+interface Stored { keys: StoredKey[]; active: string; grants: Grant[]; settings: Settings; place: Place | null; sites: Record<string, string>; log: Record<string, string>; faces: Record<string, Face> }
 
 const LOCK_MINUTES = [5, 15, 30, 60, 240];
 // Only where to start looking. Editable in the settings.
@@ -43,8 +43,8 @@ const changeAll = (next: (all: Pick<Stored, 'keys' | 'active' | 'grants' | 'site
 };
 
 /** Kept in memory while the browser is open. The background can be stopped at any moment and forgets its variables. */
-const recall = async <T>(name: 'plan' | 'refused' | 'sent'): Promise<T | undefined> => (await api.storage.session.get(name))[name] as T | undefined;
-const note = (name: 'plan' | 'refused' | 'sent', value: unknown): Promise<void> => api.storage.session.set({ [name]: value });
+const recall = async <T>(name: 'plan' | 'refused' | 'sent' | 'seen'): Promise<T | undefined> => (await api.storage.session.get(name))[name] as T | undefined;
+const note = (name: 'plan' | 'refused' | 'sent' | 'seen', value: unknown): Promise<void> => api.storage.session.set({ [name]: value });
 
 const saveSettings = async ({ lockMinutes, relays, ask, history, language }: Record<string, unknown>): Promise<Settings> => {
 	if (!LOCK_MINUTES.includes(lockMinutes as number)) throw new Error(t('error.time'));

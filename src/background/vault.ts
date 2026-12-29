@@ -29,6 +29,7 @@ const lock = async (): Promise<void> => {
 	locks++;
 	await api.storage.session.remove('session');
 	await api.storage.session.remove('used');
+	await api.storage.session.remove('seen');
 	await api.alarms.clear(ALARM);
 	for (const tell of onLock) tell();
 };
@@ -223,7 +224,7 @@ const state = async (): Promise<AppState> => {
 	const faces = await read('faces');
 	return {
 		locked: !opened,
-		keys: colored(await read('keys')).map(({ pubkey, name, ncryptsec, backedUp, createdAt, color }) => ({ pubkey, name, backedUp, createdAt, color, picture: opened && faces[pubkey] || '', damaged: opened ? !opened.secrets[pubkey] : !isWhole(ncryptsec) })),
+		keys: colored(await read('keys')).map(({ pubkey, name, ncryptsec, backedUp, createdAt, color }) => ({ pubkey, name, backedUp, createdAt, color, picture: opened && (faces[pubkey]?.small || faces[pubkey]?.url) || '', damaged: opened ? !opened.secrets[pubkey] : !isWhole(ncryptsec) })),
 		active: await read('active'),
 		settings: await read('settings'),
 	};

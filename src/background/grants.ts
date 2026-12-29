@@ -5,7 +5,7 @@ import { now } from './api';
 import { change, read } from './store';
 
 /** In seconds. Zero is only this time. */
-const DURATIONS = [0, 3600, 86400, 30 * 86400];
+const DURATIONS = [0, 3600, 86400, 7 * 86400, 30 * 86400];
 
 const whatOf = (call: Call): string => {
 	switch (call.method) {
@@ -16,9 +16,18 @@ const whatOf = (call: Call): string => {
 	}
 };
 
-const canRemember = (call: Call): boolean => {
+const only = (tags: string[][], name: string): string => { const found = tags.filter(tag => tag[0] == name); return found.length == 1 ? found[0][1] || '' : ''; };
+
+/** A sign in is only remembered for the address of the site itself, and a file permission never when it is to delete. */
+const isOwnSignIn = (origin: string, { kind, tags }: { kind: number; tags: string[][] }): boolean => {
+	if (kind == 22242) return true;
+	if (kind == 24242) return ['upload', 'media', 'get', 'list'].includes(only(tags, 't'));
+	try { return kind == 27235 && new URL(only(tags, 'u')).origin == origin; } catch { return false; }
+};
+
+const canRemember = (call: Call, origin: string): boolean => {
 	const what = whatOf(call);
-	return what == 'key' || what == 'encrypt' || call.method == 'signEvent' && LOW_RISK.has(call.event.kind);
+	return what == 'key' || what == 'encrypt' || call.method == 'signEvent' && (LOW_RISK.has(call.event.kind) || isOwnSignIn(origin, call.event));
 };
 
 /** Without a secure connection anyone on the network can speak for the site, so nothing is remembered. */
@@ -30,7 +39,7 @@ const LONGEST = Math.max(...DURATIONS);
 const live = (grants: Grant[]): Grant[] => grants.filter(g => g.expires > now() && g.expires <= now() + LONGEST && (g.given ?? 0) <= now());
 
 const isAllowed = async (origin: string, pubkey: string, call: Call): Promise<boolean> => {
-	if (!isSecure(origin) || !canRemember(call)) return false;
+	if (!isSecure(origin) || !canRemember(call, origin)) return false;
 	// A note with a strange date is not what was allowed.
 	if (call.method == 'signEvent' && Math.abs(call.event.created_at - now()) > 3600) return false;
 	const what = whatOf(call);
@@ -38,7 +47,7 @@ const isAllowed = async (origin: string, pubkey: string, call: Call): Promise<bo
 };
 
 const allow = async (origin: string, pubkey: string, call: Call, seconds: number): Promise<void> => {
-	if (!isSecure(origin) || !canRemember(call) || !seconds || !DURATIONS.includes(seconds)) return;
+	if (!isSecure(origin) || !canRemember(call, origin) || !seconds || !DURATIONS.includes(seconds)) return;
 	const what = whatOf(call);
 	await change('grants', grants => [...live(grants).filter(g => !(g.origin == origin && g.pubkey == pubkey && g.what == what)), { origin, pubkey, what, given: now(), expires: now() + seconds }]);
 };

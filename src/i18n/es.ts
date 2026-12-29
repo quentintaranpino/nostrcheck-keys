@@ -48,7 +48,8 @@ const es: Record<Key, Message> = {
 
 	'sections': 'Secciones',
 	'tab.site': 'Este sitio',
-	'tab.you': 'Tú',
+	'tab.you': 'Tu perfil',
+	'menu': 'Tu menú',
 	'tab.sites': 'Todos los sitios',
 	'settings': 'Ajustes',
 

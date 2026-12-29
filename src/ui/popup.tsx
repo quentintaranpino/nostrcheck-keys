@@ -2,10 +2,10 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { setLanguage, t } from '../shared/i18n';
-import type { AppState } from '../shared/types';
+import type { AppState, KeyInfo } from '../shared/types';
 import { Forgot, KeyForm, KeysTab } from './keys';
 import { ListsTab } from './lists';
-import { Avatar, Icon, Top, Unlock, api, call, fitPopup, sameVersion } from './parts';
+import { Avatar, Icon, Top, Unlock, api, call, fitPopup, sameVersion, useDrop } from './parts';
 import { SettingsPage } from './settings';
 import { NoSite, SitePage, SitesTab } from './site';
 import { YouTab } from './you';
@@ -26,6 +26,17 @@ const frontSite = async (): Promise<Front> => {
 
 let inTab = true;
 api.tabs.getCurrent().then(tab => { inTab = !!tab; }, () => undefined);
+
+const MENU = [['you', 'person', 'tab.you'], ['keys', 'keys', 'you.manage'], ['settings', 'settings', 'settings']] as const;
+
+/** The picture of the person, and under it what is theirs. */
+const Me = ({ name, active, page, go }: { name: string; active: KeyInfo; page: Page; go: (page: Page) => void }) => {
+	const { open, setOpen, close, box } = useDrop('.menu button');
+	return <div class="own" ref={box}>
+		<button type="button" class="btn plain me" aria-label={t('menu')} title={active.name} aria-expanded={open} aria-current={page != 'site' && page != 'sites' ? 'true' : undefined} onClick={() => setOpen(!open)}><Avatar name={name} picture={active.picture} color={active.color} small /></button>
+		{open && <ul class="menu">{MENU.map(([id, icon, label]) => <li key={id}><button type="button" aria-current={page == id ? 'page' : undefined} onClick={() => { close(); go(id); }}><Icon name={icon} />{t(label)}</button></li>)}</ul>}
+	</div>;
+};
 
 const App = () => {
 	const [state, setState] = useState<AppState | null>(null);
@@ -72,8 +83,7 @@ const App = () => {
 	return <>
 		<Top title="nostrcheck keys">
 			<button type="button" class="btn plain" aria-label={t('lock')} title={t('lock')} onClick={async () => { await call('lock'); await reload(); }}><Icon name="lock" /></button>
-			<button type="button" class="btn plain" aria-label={t('settings')} title={t('settings')} aria-pressed={page == 'settings'} onClick={() => go('settings')}><Icon name="settings" /></button>
-			<button type="button" class="btn plain me" aria-label={t('tab.you')} title={active.name} aria-current={tab == 'you' && page != 'settings' ? 'page' : undefined} onClick={you}><Avatar name={state.seen?.identity.name || active.name} picture={active.picture} color={active.color} small /></button>
+			<Me name={state.seen?.identity.name || active.name} active={active} page={page} go={go} />
 		</Top>
 		<div class="page" id="panel" key={`${page} ${other} ${active.pubkey} ${state.settings.language}`}>
 			{page == 'site' && (front.origin ? <SitePage origin={front.origin} tab={front.tab} icon={front.icon} state={state} /> : <NoSite />)}

@@ -42,8 +42,20 @@ const addressOf = async (address: string): Promise<AddressState> => {
 	return state;
 };
 
+const reading = new Map<string, Promise<Identity>>();
+
+/** Asked once, also when the page wants it while it is already being read. */
 const load = async (): Promise<Identity> => {
 	const pubkey = await activeKey();
+	const going = reading.get(pubkey) || ask(pubkey).finally(() => reading.delete(pubkey));
+	reading.set(pubkey, going);
+	return going;
+};
+
+/** The first time with a key, so there is something to show when the person goes to the profile. */
+const prepare = async (): Promise<void> => { try { if (!await seen(await activeKey())) await load(); } catch { /* the page says it */ } };
+
+const ask = async (pubkey: string): Promise<Identity> => {
 	const current = await readLatest(pubkey, [0, ...LISTS], (await read('settings')).relays);
 	const { events, heard, quiet, trust } = current;
 	const profile = readProfile(events.get(0));
@@ -120,4 +132,4 @@ const publishPlan = async (token: unknown): Promise<Published[]> => {
 	return results;
 };
 
-export { addressOf, forget, load, publishPlan, review };
+export { addressOf, forget, load, prepare, publishPlan, review };

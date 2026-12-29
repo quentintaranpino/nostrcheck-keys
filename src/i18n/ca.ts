@@ -48,7 +48,8 @@ const ca: Record<Key, Message> = {
 
 	'sections': 'Seccions',
 	'tab.site': 'Aquest lloc',
-	'tab.you': 'Tu',
+	'tab.you': 'El teu perfil',
+	'menu': 'El teu menú',
 	'tab.sites': 'Tots els llocs',
 	'settings': 'Configuració',
 

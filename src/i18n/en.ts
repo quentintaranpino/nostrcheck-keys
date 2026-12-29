@@ -51,7 +51,8 @@ const words = {
 	// Tabs
 	'sections': 'Sections',
 	'tab.site': 'This site',
-	'tab.you': 'You',
+	'tab.you': 'Your profile',
+	'menu': 'Your menu',
 	'tab.sites': 'All sites',
 	'settings': 'Settings',
 

@@ -36,6 +36,8 @@ const Top = ({ title, children }: { title: string; children?: ComponentChildren 
 const ICONS = {
 	lock: <path d="M6 11V8a6 6 0 0 1 12 0v3M4.5 11h15v9.5h-15z" />,
 	settings: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>,
+	keys: <><circle cx="8" cy="15.5" r="4" /><path d="M11 12.5l8-8M16 7.5l3 3" /></>,
+	person: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20c0-4 3-6 7-6s7 2 7 6" /></>,
 	next: <path d="M9 5l7 7-7 7" />,
 	back: <path d="M15 5l-7 7 7 7" />,
 	dropper: <path d="M11 6.5l6.5 6.5M13 8.5L4.5 17v2.5H7l8.5-8.5M14 9.5l3-3a1.8 1.8 0 0 1 2.5 2.5l-3 3" />,
@@ -103,6 +105,25 @@ const Avatar = ({ name, picture, small, color }: { name: string; picture?: strin
 	return <span class={`av${small ? ' sm' : ''}${color == undefined ? '' : ` c${color}`}${waiting ? ' sk' : ''}`} aria-hidden="true">
 		{shown ? <img src={picture} alt="" onLoad={() => setReady(picture)} referrerpolicy="no-referrer" onError={() => setFailed(picture)} /> : [...name.trim()][0]?.toUpperCase() || '?'}
 	</span>;
+};
+
+/** Something that opens under a button, and closes with Escape or anywhere else. `first` is what gets the focus. */
+const useDrop = (first: string) => {
+	const [open, setOpen] = useState(false);
+	const box = useRef<HTMLDivElement>(null);
+	const close = (): void => { setOpen(false); box.current?.querySelector('button')?.focus(); };
+	useEffect(() => {
+		if (!open) return;
+		box.current?.querySelector<HTMLElement>(first)?.focus();
+		const outside = (event: Event): void => { if (!box.current?.contains(event.target as Node)) setOpen(false); };
+		// In the popup, Escape would close all of it.
+		const escape = (event: KeyboardEvent): void => { if (event.key == 'Escape') { event.preventDefault(); close(); } };
+		addEventListener('pointerdown', outside);
+		addEventListener('focusin', outside);
+		addEventListener('keydown', escape);
+		return () => { removeEventListener('pointerdown', outside); removeEventListener('focusin', outside); removeEventListener('keydown', escape); };
+	}, [open]);
+	return { open, setOpen, close, box };
 };
 
 /** The banner of the profile over the color of the key, which stays when there is none. */
@@ -175,4 +196,4 @@ const Long = ({ text, step, code }: { text: string; step: number; code?: boolean
 /** Back to where the person came from, with the name of the page. */
 const Title = ({ text, back, children }: { text: string; back: () => void; children?: ComponentChildren }) => <div class="title"><button type="button" class="btn plain" aria-label={t('back')} onClick={back}><Icon name="back" /></button><div class="tight"><h1>{text}</h1>{children}</div></div>;
 
-export { sameVersion, Avatar, Band, Banner, Changes, Doubt, Field, Icon, fitPopup, Long, Problem, Rich, SiteMark, Title, Top, Unlock, hostOf, number, api, call, useTask };
+export { sameVersion, Avatar, Band, Banner, Changes, Doubt, Field, Icon, fitPopup, Long, Problem, Rich, SiteMark, Title, Top, Unlock, hostOf, number, api, call, useDrop, useTask };

@@ -1,11 +1,11 @@
 import { getPublicKey } from 'nostr-tools/pure';
 import { decode } from 'nostr-tools/nip19';
 import { hexToBytes } from 'nostr-tools/utils';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { t, type Key } from '../shared/i18n';
 import { npub, shortNpub } from '../shared/text';
 import type { AppState, KeyInfo } from '../shared/types';
-import { Avatar, Field, Icon, Problem, Rich, Title, call, useTask } from './parts';
+import { Avatar, Field, Icon, Problem, Rich, Title, call, useDrop, useTask } from './parts';
 
 const MIN = 10;
 
@@ -101,22 +101,9 @@ const KeyForm = ({ first, onDone, back }: { first?: boolean; onDone: () => void;
 const COLORS: Key[] = ['color.0', 'color.1', 'color.2', 'color.3', 'color.4', 'color.5', 'color.6', 'color.7'];
 
 const ColorPicker = ({ item, reload }: { item: KeyInfo; reload: () => Promise<void> }) => {
-	const [open, setOpen] = useState(false);
 	const { error, run } = useTask();
-	const box = useRef<HTMLDivElement>(null);
-	const close = (): void => { setOpen(false); box.current?.querySelector('button')?.focus(); };
+	const { open, setOpen, close, box } = useDrop('.colors [aria-pressed="true"]');
 	const choose = (color: number): void => { close(); run(async () => { await call('key.color', { pubkey: item.pubkey, color }); await reload(); }); };
-	useEffect(() => {
-		if (!open) return;
-		box.current?.querySelector<HTMLElement>('.colors [aria-pressed="true"]')?.focus();
-		const outside = (event: Event): void => { if (!box.current?.contains(event.target as Node)) setOpen(false); };
-		// In the popup, Escape would close all of it.
-		const escape = (event: KeyboardEvent): void => { if (event.key == 'Escape') { event.preventDefault(); close(); } };
-		addEventListener('pointerdown', outside);
-		addEventListener('focusin', outside);
-		addEventListener('keydown', escape);
-		return () => { removeEventListener('pointerdown', outside); removeEventListener('focusin', outside); removeEventListener('keydown', escape); };
-	}, [open]);
 	const label = t('keys.color', { color: t(COLORS[item.color]) });
 	return <div class="picker" ref={box}>
 		<button type="button" class={`dropper c${item.color}`} aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="dropper" /></button>

@@ -17,8 +17,8 @@ const needsOpen = (run: Handler): Handler => async input => {
 };
 
 const HANDLERS: Record<string, Handler> = {
-	state: async () => { const state = await vault.state(); if (!state.locked) refreshFace(state.active); return state; },
-	unlock: async ({ password }) => { await vault.unlock(password); await refresh(); refreshFace(await read('active')); },
+	state: async () => { const state = await vault.state(); if (!state.locked) { if (state.seen) refreshFace(state.active); else identity.prepare(); } return state; },
+	unlock: async ({ password }) => { await vault.unlock(password); await refresh(); },
 	lock: vault.lock,
 	// For whoever forgot the password, so they work while it is locked.
 	'key.sealed': ({ pubkey }) => vault.sealedCopy(pubkey),

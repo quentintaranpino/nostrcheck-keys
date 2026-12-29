@@ -53,13 +53,16 @@ h3 { font-size: var(--text-sm); font-weight: 600; }
 .band .tight { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .band p { font-size: var(--text-sm); opacity: 0.92; }
 .band :focus-visible { outline-color: var(--on); }
-.as { display: flex; align-items: center; gap: var(--space-2); }
-.as .link { flex: none; color: inherit; font-size: var(--text-sm); }
-.as .link:hover { color: inherit; text-decoration-thickness: 2px; }
+.band.floors { display: block; padding: 0; }
+.floor { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+.floor.deep { min-height: 2.75rem; padding-block: 0.375rem; background: color-mix(in oklch, var(--key) 80%, black); }
+.floor .as { flex: 1; min-width: 0; overflow-wrap: anywhere; opacity: 1; }
+.floor .as b { font-weight: 600; }
+.on-key { flex: none; min-height: 2rem; padding: 0 var(--space-3); border: 1px solid color-mix(in oklch, var(--on) 70%, var(--key)); border-radius: var(--radius); background: none; color: var(--on); font: inherit; font-size: var(--text-sm); white-space: nowrap; cursor: pointer; }
+.on-key:hover { background: color-mix(in oklch, var(--on) 14%, transparent); }
 .crumb { flex: none; display: flex; align-items: center; gap: var(--space-1); min-height: 2.5rem; padding: 0 var(--space-3); border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--text-sm); font-weight: 600; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .crumb:hover { background: var(--surface); }
 .crumb:focus-visible { outline-offset: -2px; }
-.as .av { width: 1.375rem; height: 1.375rem; font-size: var(--text-xs); }
 .mk img { width: 1.75rem; height: 1.75rem; object-fit: contain; }
 .mk.sm img { width: 1.125rem; height: 1.125rem; }
 .mk { width: 2.75rem; height: 2.75rem; border-radius: var(--radius-lg); background: oklch(0.95 0.012 300); color: oklch(0.25 0.03 300); display: grid; place-items: center; flex: none; font-family: var(--font-display); font-weight: 700; font-size: var(--text-lg); }
@@ -302,7 +305,8 @@ pre.quote { margin: 0; font-family: var(--font-mono); font-size: var(--text-xs);
 /* A short window keeps who asks and the two answers, and gives the rest less air. */
 @media (max-height: 460px) {
 	.prompt .top { padding-block: var(--space-2); }
-	.prompt .band { padding-block: var(--space-2); }
+	.prompt .floor { padding-block: var(--space-2); }
+	.prompt .floor.deep { min-height: 0; padding-block: 0.25rem; }
 	.prompt .pair { display: none; }
 	.prompt .body { padding-block: var(--space-3); gap: var(--space-3); }
 	.prompt .foot { padding-block: var(--space-2) var(--space-3); gap: var(--space-2); }

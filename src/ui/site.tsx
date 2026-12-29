@@ -79,8 +79,8 @@ const SitePage = ({ origin, state, tab, icon, back }: { origin: string; state: A
 	const isWeb = origin.startsWith('https:') || /^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(origin);
 	return <>
 		{back && <Back to={t('tab.sites')} back={back} />}
-		<Band title color={key.color} name={key.name} picture={key.picture} origin={origin} icon={icon} text={t(view.knows ? 'site.knows' : 'site.would', { name: key.name })}>
-			{state.keys.length > 1 && <button type="button" class="link" aria-label={t('site.change')} onClick={() => setPage('choose')}>{t('site.change.short')}</button>}
+		<Band title color={key.color} name={key.name} picture={key.picture} origin={origin} icon={icon} says={view.knows ? 'site.knows' : 'site.would'}>
+			{state.keys.length > 1 && <button type="button" class="on-key" aria-label={t('site.change')} onClick={() => setPage('choose')}>{t('site.change.short')}</button>}
 		</Band>
 		<main class="body">
 			<Problem text={error} />

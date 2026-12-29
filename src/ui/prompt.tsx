@@ -25,7 +25,7 @@ setInterval(() => { try { port.postMessage({ ping: true }); } catch { window.clo
 /** What to do the next time the site asks for the same. */
 type Next = 'ask' | 'one' | 'all';
 
-const Asker = ({ request, grave }: { request: PromptRequest; grave?: boolean }) => <Band color={request.color} grave={grave} name={request.as} picture={request.picture} origin={request.origin} text={t('ask.as', { name: request.as })} hint={shortNpub(request.pubkey)} />;
+const Asker = ({ request, grave }: { request: PromptRequest; grave?: boolean }) => <Band color={request.color} grave={grave} name={request.as} picture={request.picture} origin={request.origin} says="ask.as" hint={shortNpub(request.pubkey)} />;
 
 const graveTitle = (kind: number, { before, after, removed }: Extract<Compare, { state: 'ready' }>['diff']): string => kind == 3 ? after ? t('grave.follows.some', { n: removed }) : t('grave.follows.all') : after || !before || kind == 0 ? '' : t('grave.empty');
 

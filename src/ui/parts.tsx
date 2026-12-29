@@ -93,12 +93,16 @@ const SiteMark = ({ origin, icon, small }: { origin: string; icon?: string; smal
 	return <span class={small ? 'mk sm' : 'mk'} aria-hidden="true">{src && src != failed ? <img src={src} alt="" onError={() => setFailed(src)} /> : letter}</span>;
 };
 
-/** The site, and under it the key it gets, over the color of that key. */
-const Band = ({ color, grave, name, picture, origin, icon, title, text, hint, children }: { color: number; grave?: boolean; name: string; picture?: string; origin: string; icon?: string; title?: boolean; text: string; hint?: string; children?: ComponentChildren }) => <div class={`band ${grave ? 'grave' : `c${color || 0}`}`}>
-	<SiteMark origin={origin} icon={icon} />
-	<div class="tight">
+/** Two floors over the color of the key: the site, and under it the key it gets. */
+const Band = ({ color, grave, name, picture, origin, icon, title, says, hint, children }: { color: number; grave?: boolean; name: string; picture?: string; origin: string; icon?: string; title?: boolean; says: Key; hint?: string; children?: ComponentChildren }) => <div class={`band floors ${grave ? 'grave' : `c${color || 0}`}`}>
+	<div class="floor">
+		<SiteMark origin={origin} icon={icon} small />
 		{title ? <h1 class="site">{hostOf(origin)}</h1> : <span class="site host">{hostOf(origin)}</span>}
-		<p class="as" title={hint}><Avatar name={name} picture={picture} color={color} small /><span>{text}</span>{children}</p>
+	</div>
+	<div class="floor deep">
+		<Avatar name={name} picture={picture} color={color} small />
+		<p class="as" title={hint}><Rich k={says} name={<b>{name}</b>} /></p>
+		{children}
 	</div>
 </div>;
 

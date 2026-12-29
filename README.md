@@ -71,7 +71,7 @@ The starting relays are `wss://relay.nostrcheck.me`, `wss://relay.damus.io`, `ws
 - The list of what was signed is encrypted with a key that comes from each private one, so it can't be read while they are locked. Of private messages only how many is kept, and of private windows nothing.
 - They lock after 15 minutes without use, or the time you choose, and when the browser closes. If the stored copy of one is damaged, the others still open.
 - Pages never get a private key. They don't get your public key either until you allow it.
-- A site can be allowed to see your public key and relays, to encrypt messages, and to sign notes, reposts, reactions, comments, live chat, relay sign ins, file uploads and sign ins to its own address without asking, for 30 days at most. Profiles, lists, deletions, sign ins to other addresses, unknown kinds and reading private messages are asked every time. So is everything from a site without a secure connection, except one on this same computer (`localhost`), and everything in a private window.
+- A site can be allowed to see your public key and relays, to encrypt messages, and to sign notes, reposts, reactions, comments, live chat, relay sign ins, file uploads and sign ins to its own address without asking, for 30 days at most. Reading private messages can be allowed too, on its own or with everything an app usually does. Profiles, lists, articles, deletions, wallet requests and sign ins to other addresses are asked every time. So is everything from a site without a secure connection, except one on this same computer (`localhost`), and everything in a private window.
 
 A password doesn't protect you from a program that already controls your computer while the keys are unlocked.
 

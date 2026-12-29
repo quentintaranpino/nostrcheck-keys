@@ -26,6 +26,7 @@ const HANDLERS: Record<string, Handler> = {
 	'key.create': ({ name, password }) => vault.create(name, password),
 	'key.import': ({ text, copyPassword, name, password }) => vault.importKey(text, copyPassword, name, password),
 	'key.rename': needsOpen(({ pubkey, name }) => vault.rename(pubkey, name)),
+	'key.color': needsOpen(({ pubkey, color }) => vault.paint(pubkey, color)),
 	'key.use': needsOpen(({ pubkey }) => vault.use(pubkey)),
 	'key.remove': needsOpen(async ({ pubkey }) => { await vault.remove(pubkey); await dropKey(pubkey); }),
 	'key.reveal': needsOpen(({ pubkey, password }) => vault.reveal(pubkey, password)),

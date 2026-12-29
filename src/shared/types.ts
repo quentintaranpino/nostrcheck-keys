@@ -40,7 +40,7 @@ type Compare =
 	| { state: 'ready'; heard: Heard; first: boolean; older: boolean; ahead: boolean; diff: Diff };
 
 /** What the signing window shows. */
-interface PromptRequest { id: string; origin: string; call: Call; as: string; picture: string; color: number; pubkey: string; canRemember: boolean; otherKey: boolean; compare: Compare | null; sameSite: number }
+interface PromptRequest { id: string; origin: string; call: Call; as: string; picture: string; color: number; pubkey: string; canRemember: boolean; canAll: boolean; otherKey: boolean; compare: Compare | null; sameSite: number }
 /** `small` is a copy kept here, empty when the place of the picture doesn't let it be read. */
 interface Face { url: string; small: string; at: number }
 interface PromptView { language: string; locked: boolean; waiting: number; request: PromptRequest | null }

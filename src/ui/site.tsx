@@ -6,7 +6,7 @@ import type { AppState, Grant, SignedEntry, SiteRow, SiteView } from '../shared/
 import { Avatar, Band, Icon, Problem, SiteMark, api, call, hostOf, useTask } from './parts';
 
 const canOf = (what: string): string => {
-	if (what == 'key' || what == 'encrypt') return t(`can.${what}`);
+	if (what == 'key' || what == 'encrypt' || what == 'decrypt' || what == 'all') return t(`can.${what}`);
 	const kind = what.slice(5), key = `can.${kind}`;
 	return hasText(key) ? t(key) : t('can.sign', { kind });
 };
@@ -88,7 +88,7 @@ const SitePage = ({ origin, state, tab, icon, back }: { origin: string; state: A
 						<div class="grow"><span>{canOf(grant.what)}</span><span class="hint">{grant.pubkey == view.pubkey ? untilOf(grant.expires) : t('site.with', { name: state.keys.find(k => k.pubkey == grant.pubkey)?.name || '', until: untilOf(grant.expires) })}</span></div>
 						<button type="button" class="btn sm" disabled={busy} aria-label={t('site.stop', { what: canOf(grant.what) })} onClick={() => stop(grant)}>{t('stop')}</button>
 					</li>)}
-					<li class="row"><div class="grow"><span>{t(grants.length ? 'site.else' : 'site.all')}</span><span class="hint">{t(isWeb ? 'site.ask-all' : 'site.insecure')}</span></div></li>
+					<li class="row"><div class="grow"><span>{t(grants.some(grant => grant.what == 'all' && grant.pubkey == view.pubkey) ? 'site.grave' : grants.length ? 'site.else' : 'site.all')}</span><span class="hint">{t(isWeb ? 'site.ask-all' : 'site.insecure')}</span></div></li>
 				</ul>
 			</section>
 			{(state.settings.history || view.signed.length > 0) && <div class="row lined"><div class="grow"><span>{t('site.today')}</span><span class="hint">{summary(today) || t('site.today.none')}</span></div>{view.signed.length > 0 && <button type="button" class="btn sm" onClick={() => setPage('signed')}>{t('site.see')}</button>}</div>}

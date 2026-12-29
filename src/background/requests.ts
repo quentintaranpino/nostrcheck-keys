@@ -8,7 +8,7 @@ import { readRelays } from '../shared/lists';
 import type { Call, Compare, PromptView } from '../shared/types';
 import { checkCall, isObject, siteOrigin } from '../shared/validate';
 import { api, now } from './api';
-import { allow, canRemember, isAllowed, isSecure } from './grants';
+import { allow, canRemember, isAllowed, isSecure, isUsual } from './grants';
 import { openAt, remember } from './place';
 import { record } from './history';
 import { nameOf, readLatest } from './relays';
@@ -19,12 +19,14 @@ import { colored, isLocked, onLock, touch, withSecret } from './vault';
 /** `incognito` is a private window. What is allowed in the others doesn't count there, or the site would know who it is. */
 interface Pending { id: string; origin: string; pubkey: string; call: Call; compare: Compare | null; otherKey: boolean; incognito: boolean; port: chrome.runtime.Port; resolve: (value: unknown) => void; reject: (error: Error) => void }
 
-const PER_SITE = 10;
-const IN_TOTAL = 40;
+// An app that opens its messages asks for all of them at once.
+const PER_SITE = 200;
+const IN_TOTAL = 400;
 const WAIT = 5 * 60000;
 // The popup of the toolbar closes with a click anywhere else, which is not an answer.
 const COME_BACK = 60000;
 const APPEAR = 3000;
+const TRIES = 8;
 const REJECTED = 'The user rejected the request';
 
 const queue: Pending[] = [];
@@ -83,7 +85,7 @@ const view = async (): Promise<PromptView> => {
 	const locked = await isLocked();
 	const { id, origin, call, pubkey, compare, otherKey, incognito } = first;
 	const key = colored(await read('keys')).find(k => k.pubkey == pubkey);
-	return { language, locked, waiting: queue.length, request: { id, origin, call, as: key?.name || '', color: key?.color || 0, picture: locked ? '' : (await read('faces'))[pubkey]?.small || '', pubkey, compare, otherKey, canRemember: !incognito && isSecure(origin) && canRemember(call, origin), sameSite: queue.filter(p => p.origin == origin).length } };
+	return { language, locked, waiting: queue.length, request: { id, origin, call, as: key?.name || '', color: key?.color || 0, picture: locked ? '' : (await read('faces'))[pubkey]?.small || '', pubkey, compare, otherKey, canRemember: !incognito && isSecure(origin) && canRemember(call, origin), canAll: !incognito && isSecure(origin) && isUsual(call, origin), sameSite: queue.filter(p => p.origin == origin).length } };
 };
 
 const settle = (item: Pending, how: (item: Pending) => void): void => {
@@ -162,6 +164,12 @@ const closePrompt = async (): Promise<void> => {
 
 const windowMoved = (moved: chrome.windows.Window): void => { if (moved.id != undefined && moved.id == windowId) remember(moved); };
 
+/** The popup of the extension is already open and nothing is being typed in it, so it becomes the one that asks. */
+const takeOver = async (): Promise<boolean> => {
+	const answer = Promise.resolve(api.runtime.sendMessage({ event: 'ask' })).catch(() => false);
+	return await Promise.race([answer, new Promise(resolve => setTimeout(() => resolve(false), 250))]) === true;
+};
+
 /** Shows the request in the popup of the toolbar. Not every browser lets it, and never with its window behind another. */
 const openInside = async (where?: number): Promise<boolean> => {
 	if ((await read('settings')).ask == 'window' || !api.action?.openPopup) return false;
@@ -169,9 +177,15 @@ const openInside = async (where?: number): Promise<boolean> => {
 	const shown = new Promise<boolean>(resolve => { arrived = () => resolve(true); setTimeout(() => resolve(false), APPEAR); });
 	const show = (): Promise<void> => api.action.openPopup(where == undefined ? undefined : { windowId: where });
 	try {
-		// The one before can still be closing.
-		await show().catch(async () => { await new Promise(resolve => setTimeout(resolve, 250)); await show(); });
-		if (await shown) return true;
+		// The one before can still be closing, and the browser takes one at a time.
+		for (let i = 1; !await takeOver(); i++) {
+			try { await show(); break; } catch (error) {
+				if (prompt || !queue.length) return true;
+				if (i == TRIES) throw error;
+				await new Promise(resolve => setTimeout(resolve, 200));
+			}
+		}
+		if (await shown || prompt) return true;
 	} catch { /* a window, then */ }
 	await ownPopup();
 	return false;
@@ -266,7 +280,7 @@ const answerPrompt = async (message: Record<string, unknown>): Promise<void> => 
 		// Never signs over something that could not be read, whatever the window says.
 		if (item.call.method == 'signEvent' && needsCompare(item.call.event.kind) && item.compare?.state != 'ready') return;
 		if (refused[item.origin]) { delete refused[item.origin]; note('refused', refused); }
-		if (!item.incognito) await allow(item.origin, item.pubkey, item.call, Number(message.seconds) || 0);
+		if (!item.incognito) await allow(item.origin, item.pubkey, item.call, Number(message.seconds) || 0, message.all === true);
 		await run(item, 'asked');
 	}
 	await refresh();

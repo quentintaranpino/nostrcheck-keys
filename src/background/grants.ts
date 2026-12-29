@@ -1,5 +1,5 @@
 /** What each site may do without asking. Always for one key, one thing and a limited time. */
-import { LOW_RISK } from '../shared/kinds';
+import { LOW_RISK, isAddressable, needsCompare } from '../shared/kinds';
 import type { Call, Grant } from '../shared/types';
 import { now } from './api';
 import { change, read } from './store';
@@ -27,7 +27,20 @@ const isOwnSignIn = (origin: string, { kind, tags }: { kind: number; tags: strin
 
 const canRemember = (call: Call, origin: string): boolean => {
 	const what = whatOf(call);
-	return what == 'key' || what == 'encrypt' || call.method == 'signEvent' && (LOW_RISK.has(call.event.kind) || isOwnSignIn(origin, call.event));
+	return what == 'key' || what == 'encrypt' || what == 'decrypt' || call.method == 'signEvent' && (LOW_RISK.has(call.event.kind) || isOwnSignIn(origin, call.event));
+};
+
+// Deletions, a wallet asked to pay, and another signer asked to sign.
+const NEVER = new Set([5, 62, 23194, 24133]);
+/** The settings an app keeps for itself. */
+const APP_DATA = 30078;
+
+/** What an app does all day. Never what replaces or deletes something, or signs in somewhere else. */
+const isUsual = (call: Call, origin: string): boolean => {
+	if (call.method != 'signEvent') return true;
+	const { kind } = call.event;
+	if (needsCompare(kind) || NEVER.has(kind) || kind >= 9000 && kind <= 9030 || isAddressable(kind) && kind != APP_DATA) return false;
+	return kind != 27235 && kind != 24242 || isOwnSignIn(origin, call.event);
 };
 
 /** Without a secure connection anyone on the network can speak for the site, so nothing is remembered. */
@@ -39,17 +52,19 @@ const LONGEST = Math.max(...DURATIONS);
 const live = (grants: Grant[]): Grant[] => grants.filter(g => g.expires > now() && g.expires <= now() + LONGEST && (g.given ?? 0) <= now());
 
 const isAllowed = async (origin: string, pubkey: string, call: Call): Promise<boolean> => {
-	if (!isSecure(origin) || !canRemember(call, origin)) return false;
+	if (!isSecure(origin)) return false;
 	// A note with a strange date is not what was allowed.
 	if (call.method == 'signEvent' && Math.abs(call.event.created_at - now()) > 3600) return false;
 	const what = whatOf(call);
-	return live(await read('grants')).some(g => g.origin == origin && g.pubkey == pubkey && g.what == what);
+	const one = canRemember(call, origin), any = isUsual(call, origin);
+	return (one || any) && live(await read('grants')).some(g => g.origin == origin && g.pubkey == pubkey && (one && g.what == what || any && g.what == 'all'));
 };
 
-const allow = async (origin: string, pubkey: string, call: Call, seconds: number): Promise<void> => {
-	if (!isSecure(origin) || !canRemember(call, origin) || !seconds || !DURATIONS.includes(seconds)) return;
-	const what = whatOf(call);
-	await change('grants', grants => [...live(grants).filter(g => !(g.origin == origin && g.pubkey == pubkey && g.what == what)), { origin, pubkey, what, given: now(), expires: now() + seconds }]);
+const allow = async (origin: string, pubkey: string, call: Call, seconds: number, all = false): Promise<void> => {
+	if (!isSecure(origin) || !(all ? isUsual : canRemember)(call, origin) || !seconds || !DURATIONS.includes(seconds)) return;
+	const what = all ? 'all' : whatOf(call);
+	// The general one holds the others, so taking it back takes back everything but seeing the key.
+	await change('grants', grants => [...live(grants).filter(g => !(g.origin == origin && g.pubkey == pubkey && (g.what == what || all && g.what != 'key'))), { origin, pubkey, what, given: now(), expires: now() + seconds }]);
 };
 
 const list = async (): Promise<Grant[]> => live(await read('grants'));
@@ -59,4 +74,4 @@ const revoke = async (origin: unknown, pubkey?: unknown, what?: unknown): Promis
 	await change('grants', grants => live(grants).filter(g => !(g.origin == origin && (what == undefined || g.what == what && g.pubkey == pubkey))));
 };
 
-export { DURATIONS, allow, canRemember, isAllowed, isSecure, list, revoke, whatOf };
+export { DURATIONS, allow, canRemember, isAllowed, isSecure, isUsual, list, revoke, whatOf };

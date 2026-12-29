@@ -6,7 +6,7 @@ import { manifest } from './manifest.mjs';
 const { version } = JSON.parse(await readFile('package.json', 'utf8'));
 
 for (const target of ['chromium', 'firefox']) {
-	const out = `dist/${target}`;
+	const out = `${process.env.OUT || 'dist'}/${target}`;
 	await rm(out, { recursive: true, force: true });
 	await mkdir(out, { recursive: true });
 	await build({

@@ -1,7 +1,8 @@
 import { getPublicKey } from 'nostr-tools/pure';
+import { decode } from 'nostr-tools/nip19';
 import { hexToBytes } from 'nostr-tools/utils';
 import { useEffect, useState } from 'preact/hooks';
-import { t } from '../shared/i18n';
+import { t, type Key } from '../shared/i18n';
 import { npub, shortNpub } from '../shared/text';
 import type { AppState, KeyInfo } from '../shared/types';
 import { Avatar, Field, Problem, Rich, Title, call, useTask } from './parts';
@@ -38,7 +39,14 @@ const PublicKey = ({ pubkey }: { pubkey: string }) => {
 	</button>;
 };
 
-/** A new key or one that already exists. The first one also sets the password. */
+/** Whether a text can be a private key, so that a mistake is said before the password is asked. */
+const isKey = (text: string): boolean => {
+	const value = text.trim();
+	if (value.startsWith('ncryptsec1') || npubOfHex(value)) return true;
+	try { return decode(value).type == 'nsec'; } catch { return false; }
+};
+
+/** A new key or one that already exists, and then the password. The first one also sets it. */
 const KeyForm = ({ first, onDone, back }: { first?: boolean; onDone: () => void; back?: () => void }) => {
 	const [how, setHow] = useState<'create' | 'import'>('create');
 	const [name, setName] = useState('');
@@ -46,35 +54,59 @@ const KeyForm = ({ first, onDone, back }: { first?: boolean; onDone: () => void;
 	const [copyPassword, setCopyPassword] = useState('');
 	const [password, setPassword] = useState('');
 	const [again, setAgain] = useState('');
+	const [step, setStep] = useState<'key' | 'password'>('key');
 	const { busy, error, run, clear } = useTask();
 	const isCopy = text.trim().startsWith('ncryptsec1');
 	const fromHex = how == 'import' ? npubOfHex(text) : '';
 	const submit = (event: Event): void => {
 		event.preventDefault();
 		run(async () => {
+			if (step == 'key') {
+				if (how == 'import' && !isKey(text)) throw new Error(t('error.not-a-key'));
+				setStep('password');
+				return;
+			}
 			if (first && password.length < MIN) throw new Error(t('error.short', { n: MIN }));
 			if (first && password != again) throw new Error(t('error.not-same'));
 			await (how == 'create' ? call('key.create', { name, password }) : call('key.import', { text, copyPassword, name, password }));
 			onDone();
 		});
 	};
+	if (step == 'password') return <form class="stack" key="password" onSubmit={submit}>
+		<Title text={t(first ? 'keys.step.new' : 'keys.step.password')} back={() => { clear(); setStep('key'); }} />
+		<p>{t(first ? 'keys.step.new.hint' : 'keys.step.password.hint')}</p>
+		<Field label={t(first ? 'keys.new-password' : 'your-password')} value={password} onInput={setPassword} secret fresh={first} focus hint={first ? t('keys.new-password.hint', { n: MIN }) : undefined} />
+		{first && <Field label={t('keys.repeat')} value={again} onInput={setAgain} secret fresh />}
+		<Problem text={error} />
+		<button class="btn primary" disabled={busy || !password}>{t(busy ? 'keys.encrypting' : how == 'create' ? 'keys.create' : 'keys.add-it')}</button>
+	</form>;
 	return <>
 		{back ? <Title text={t('keys.add')} back={back} /> : <div class="tight"><h1>{t('keys.first')}</h1><p class="hint">{t('keys.first.hint')}</p></div>}
 		<div class="seg">
 			<button type="button" aria-pressed={how == 'create'} onClick={() => { setHow('create'); clear(); }}>{t('keys.new')}</button>
 			<button type="button" aria-pressed={how == 'import'} onClick={() => { setHow('import'); clear(); }}>{t('keys.have')}</button>
 		</div>
-		<form class="stack" onSubmit={submit}>
+		<form class="stack" key="key" onSubmit={submit}>
 			{how == 'import' && <Field label={t('keys.private')} value={text} onInput={setText} secret fresh mono hint={t('keys.private.hint')} />}
 			{fromHex && <div class="note" role="status"><p><Rich k="keys.hex" npub={<span class="mono">{fromHex}</span>} /></p></div>}
 			{how == 'import' && isCopy && <Field label={t('keys.copy-password')} value={copyPassword} onInput={setCopyPassword} secret />}
 			<Field label={t('keys.name')} value={name} onInput={setName} placeholder={t('keys.name.placeholder')} />
-			<Field label={t(first ? 'keys.new-password' : 'your-password')} value={password} onInput={setPassword} secret fresh={first} hint={first ? t('keys.new-password.hint', { n: MIN }) : t('unlock-with')} />
-			{first && <Field label={t('keys.repeat')} value={again} onInput={setAgain} secret fresh />}
 			<Problem text={error} />
-			<button class="btn primary" disabled={busy || !password || how == 'import' && !text.trim()}>{t(busy ? 'keys.encrypting' : how == 'create' ? 'keys.create' : 'keys.add-it')}</button>
+			<button class="btn primary" disabled={busy || how == 'import' && !text.trim()}>{t('keys.next')}</button>
 		</form>
 	</>;
+};
+
+/** The colors to choose from. White text can be read on all of them. */
+const COLORS: Key[] = ['color.0', 'color.1', 'color.2', 'color.3', 'color.4', 'color.5', 'color.6', 'color.7'];
+
+const Colors = ({ item, reload }: { item: KeyInfo; reload: () => Promise<void> }) => {
+	const { error, run } = useTask();
+	return <fieldset class="colors">
+		<legend>{t('keys.color', { color: t(COLORS[item.color]) })}</legend>
+		<div>{COLORS.map((name, color) => <label key={name} class={`c${color}`} title={t(name)}><input type="radio" name="color" aria-label={t(name)} checked={item.color == color} onChange={() => run(async () => { await call('key.color', { pubkey: item.pubkey, color }); await reload(); })} /></label>)}</div>
+		<Problem text={error} />
+	</fieldset>;
 };
 
 const fileOf = (pubkey: string): string => `nostr-key-${npub(pubkey).slice(0, 12)}.txt`;
@@ -216,6 +248,7 @@ const KeysTab = ({ state, reload, add, back, saving }: { state: AppState; reload
 		{item.damaged && <div class="note danger"><p>{t('keys.damaged.hint', { name: item.name })}</p></div>}
 		<div class="tight">
 			<h2>{item.name}</h2>
+			<Colors item={item} reload={reload} />
 			<div class="actions">
 				{item.pubkey != state.active && <button type="button" class="btn sm" onClick={async () => { await call('key.use', { pubkey: item.pubkey }); await reload(); }}>{t('keys.use')}</button>}
 				<button type="button" class="btn sm" onClick={() => setDoing('rename')}>{t('keys.rename')}</button>

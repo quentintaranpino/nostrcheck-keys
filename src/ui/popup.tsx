@@ -24,6 +24,9 @@ const frontSite = async (): Promise<Front> => {
 	return { origin: '' };
 };
 
+let inTab = true;
+api.tabs.getCurrent().then(tab => { inTab = !!tab; }, () => undefined);
+
 const App = () => {
 	const [state, setState] = useState<AppState | null>(null);
 	const [front, setFront] = useState<Front>({ origin: '' });
@@ -35,6 +38,17 @@ const App = () => {
 		document.documentElement.lang = setLanguage(next.settings.language);
 		setState(next);
 	};
+	const busy = !state?.keys.length || state.locked || !TABS.some(([id]) => id == page);
+	useEffect(() => {
+		const asked = (message: { event?: string }, _: unknown, reply: (value: boolean) => void): void => {
+			if (message.event != 'ask' || busy) return;
+			// In a tab this is only a page.
+			reply(!inTab);
+			if (!inTab) location.replace('prompt.html?popup');
+		};
+		api.runtime.onMessage.addListener(asked);
+		return () => api.runtime.onMessage.removeListener(asked);
+	}, [busy]);
 	useEffect(() => {
 		frontSite().then(async found => { setFront(found); if (!found.origin) setPage('you'); await reload(); });
 		api.runtime.onMessage.addListener((message: { event?: string }) => { if (message.event == 'locked' || message.event == 'faces') reload(); });

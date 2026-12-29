@@ -163,11 +163,17 @@ const importKey = async (text: unknown, copyPassword: unknown, name: unknown, pa
 	return add(secret, name, password, 0, false);
 };
 
-const edit = (pubkey: unknown, next: (key: StoredKey) => StoredKey): Promise<StoredKey[]> => change('keys', keys => keys.map(k => k.pubkey == pubkey ? next(k) : k));
+const edit = (pubkey: unknown, next: (key: StoredKey) => StoredKey): Promise<StoredKey[]> => change('keys', keys => colored(keys).map(k => k.pubkey == pubkey ? next(k) : k));
 
 const rename = async (pubkey: unknown, name: unknown): Promise<void> => {
 	await find(pubkey);
 	await edit(pubkey, key => ({ ...key, name: cleanName(name, key.name) }));
+};
+
+const paint = async (pubkey: unknown, color: unknown): Promise<void> => {
+	await find(pubkey);
+	if (!Number.isInteger(color) || (color as number) < 0 || (color as number) >= COLORS) throw new Error(t('error'));
+	await edit(pubkey, key => ({ ...key, color: color as number }));
 };
 
 const markSaved = async (pubkey: unknown): Promise<void> => { await edit(pubkey, key => ({ ...key, backedUp: true })); };
@@ -230,4 +236,4 @@ const state = async (): Promise<AppState> => {
 	};
 };
 
-export { ALARM, colored, create, erase, exportKey, find, importKey, isLocked, lock, markSaved, onLock, remove, rename, reveal, sealedCopy, session, state, touch, unlock, use, withSecret };
+export { ALARM, colored, create, erase, exportKey, find, importKey, isLocked, lock, markSaved, onLock, paint, remove, rename, reveal, sealedCopy, session, state, touch, unlock, use, withSecret };

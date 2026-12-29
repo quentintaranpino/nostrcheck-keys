@@ -14,8 +14,6 @@ test('only low risk kinds can be remembered', async () => {
 		await allow(SITE, A, sign(kind), 3600);
 		expect(await isAllowed(SITE, A, sign(kind))).toBe(false);
 	}
-	expect(canRemember(decrypt, SITE)).toBe(false);
-	await allow(SITE, A, decrypt, 3600);
 	expect(await list()).toEqual([]);
 });
 
@@ -77,4 +75,19 @@ test('a sign in is remembered only for the site itself, and never to delete file
 	await allow(SITE, A, event(24242, [['t', 'upload']]), 3600);
 	expect(await isAllowed(SITE, A, event(24242, [['t', 'upload']]))).toBe(true);
 	for (const tags of [[['t', 'delete']], [['t', 'upload'], ['t', 'delete']], []]) expect(await isAllowed(SITE, A, event(24242, tags))).toBe(false);
+});
+
+test('the general one covers what an app does all day and nothing that replaces or deletes', async () => {
+	await allow(SITE, A, sign(7), 3600);
+	await allow(SITE, A, decrypt, 7 * 86400, true);
+	expect((await list()).map(g => g.what)).toEqual(['all']);
+	for (const kind of [1, 4, 7, 1059, 9734, 22242, 30078, 65000]) expect(await isAllowed(SITE, A, sign(kind)), String(kind)).toBe(true);
+	for (const kind of [0, 3, 5, 62, 9005, 10002, 10063, 23194, 24133, 24242, 27235, 30000, 30023]) expect(await isAllowed(SITE, A, sign(kind)), String(kind)).toBe(false);
+	expect(await isAllowed(SITE, A, decrypt)).toBe(true);
+	expect(await isAllowed(SITE, B, decrypt)).toBe(false);
+	expect(await isAllowed('https://other.example', A, decrypt)).toBe(false);
+	expect(await isAllowed(SITE, A, sign(1, 4000000000))).toBe(false);
+	await revoke(SITE, A, 'all');
+	await allow(SITE, A, sign(3), 3600, true);
+	expect(await list()).toEqual([]);
 });

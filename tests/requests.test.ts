@@ -140,7 +140,7 @@ test('it asks in a window when the popup does not open, or when that was chosen'
 	const action = withAction(async () => { throw new Error('no'); });
 	const site = page(); mod.pagePort(site.port);
 	site.say({ id: '1', method: 'getPublicKey' });
-	await wait(400);
+	await wait(1800);
 	expect(chrome.windows.create).toHaveBeenCalledTimes(1);
 	expect(action.setPopup).toHaveBeenLastCalledWith({ popup: 'popup.html' });
 	prompt(1).close();

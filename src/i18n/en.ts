@@ -86,6 +86,7 @@ const words = {
 	'can.all': 'The usual things without asking, reading your private messages too',
 	'can.sign': 'Sign kind {kind} without asking',
 	'can.1': 'Publish notes without asking',
+	'can.30064': 'Update your Hashtree index without asking',
 	'can.6': 'Repost notes without asking',
 	'can.7': 'React without asking',
 	'can.16': 'Repost other things without asking',
@@ -428,6 +429,10 @@ const words = {
 	'fact.list': 'List',
 	'fact.title': 'Title',
 	'fact.name': 'Name',
+	'fact.readers': 'Who can read it',
+	'fact.readers.all': 'Anyone',
+	'fact.readers.link': 'Whoever has the link',
+	'fact.readers.you': 'Only you',
 	'fact.mentions': 'Mentions',
 	'fact.people': { one: '{n} person', other: '{n} people' },
 	'hint.kind': 'Kind {kind}.',
@@ -437,6 +442,7 @@ const words = {
 	'hint.relays': 'Apps read it to know where to find you.',
 	'hint.servers': 'Apps read it to know where your files are.',
 	'hint.inbox': 'Apps read it to know where to send you private messages.',
+	'hint.index': 'It says where the latest copy of some data kept on file servers is. It publishes no note.',
 	'hint.unknown': 'Look at the full event before you sign it.',
 	'warn.whole': 'This deletes something whole, not one note. It names {what}.',
 	'warn.many.u': 'It has {n} addresses and should have one. Who gets it chooses which one counts. Reject it unless you know why.',
@@ -484,6 +490,7 @@ const words = {
 	'title.24242': 'Use a file server',
 	'title.27235': 'Sign in to a web address',
 	'title.30023': 'Publish an article',
+	'title.30064': 'Update a Hashtree index',
 
 	// Kinds of event, by name
 	'name.unknown': 'Kind {kind}',
@@ -505,6 +512,7 @@ const words = {
 	'name.10050': 'Private message relays',
 	'name.10063': 'File server list',
 	'name.30023': 'Article',
+	'name.30064': 'Hashtree index',
 
 	// One of them, for the list of what was signed
 	'noun.encrypt': 'Encrypted message',

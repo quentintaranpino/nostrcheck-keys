@@ -25,9 +25,12 @@ const isOwnSignIn = (origin: string, { kind, tags }: { kind: number; tags: strin
 	try { return kind == 27235 && new URL(only(tags, 'u')).origin == origin; } catch { return false; }
 };
 
+/** The index that Iris and others built on Hashtree renew all day. Any other name can be somebody's files or code. */
+const isIndex = ({ kind, tags }: { kind: number; tags: string[][] }): boolean => kind == 30064 && only(tags, 'd') == 'nostr-event-index';
+
 const canRemember = (call: Call, origin: string): boolean => {
 	const what = whatOf(call);
-	return what == 'key' || what == 'encrypt' || what == 'decrypt' || call.method == 'signEvent' && (LOW_RISK.has(call.event.kind) || isOwnSignIn(origin, call.event));
+	return what == 'key' || what == 'encrypt' || what == 'decrypt' || call.method == 'signEvent' && (LOW_RISK.has(call.event.kind) || isIndex(call.event) || isOwnSignIn(origin, call.event));
 };
 
 // Deletions, a wallet asked to pay, and another signer asked to sign.
@@ -39,6 +42,7 @@ const APP_DATA = 30078;
 const isUsual = (call: Call, origin: string): boolean => {
 	if (call.method != 'signEvent') return true;
 	const { kind } = call.event;
+	if (isIndex(call.event)) return true;
 	if (needsCompare(kind) || NEVER.has(kind) || kind >= 9000 && kind <= 9030 || isAddressable(kind) && kind != APP_DATA) return false;
 	return kind != 27235 && kind != 24242 || isOwnSignIn(origin, call.event);
 };

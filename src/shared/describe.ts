@@ -93,6 +93,11 @@ const describe = (call: Call, origin: string, now: number): Described => {
 			const titles = valuesOf(tags, 'title').filter(Boolean);
 			if (titles.length) facts.push([t('fact.title'), plain(titles.join(', '), 300)]);
 			once('d', 'fact.name', 'warn.many.d', 200);
+			if (kind == 30064) {
+				hints.push(t('hint.index'));
+				const has = (name: string): boolean => tags.some(tag => tag[0] == name);
+				facts.push([t('fact.readers'), t(!has('key') && has('selfEncryptedKey') ? 'fact.readers.you' : !has('key') && has('encryptedKey') ? 'fact.readers.link' : 'fact.readers.all')]);
+			}
 			warnings.push(t('warn.replaces'));
 		}
 		const people = tags.filter(t => t[0] == 'p' && isHexKey(t[1]));

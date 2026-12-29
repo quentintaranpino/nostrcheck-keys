@@ -77,6 +77,15 @@ test('a sign in is remembered only for the site itself, and never to delete file
 	for (const tags of [[['t', 'delete']], [['t', 'upload'], ['t', 'delete']], []]) expect(await isAllowed(SITE, A, event(24242, tags))).toBe(false);
 });
 
+test('the index of Hashtree can be remembered, and no other name', async () => {
+	const index = (...tags: string[][]) => ({ method: 'signEvent', event: { ...(sign(30064) as { event: object }).event, tags } }) as never;
+	await allow(SITE, A, index(['d', 'my-code']), 3600);
+	expect(await list()).toEqual([]);
+	await allow(SITE, A, index(['d', 'nostr-event-index']), 3600);
+	expect(await isAllowed(SITE, A, index(['d', 'nostr-event-index'], ['l', 'hashtree']))).toBe(true);
+	for (const tags of [[['d', 'my-code']], [['d', 'nostr-event-index'], ['d', 'my-code']], []]) expect(await isAllowed(SITE, A, index(...tags))).toBe(false);
+});
+
 test('the general one covers what an app does all day and nothing that replaces or deletes', async () => {
 	await allow(SITE, A, sign(7), 3600);
 	await allow(SITE, A, decrypt, 7 * 86400, true);

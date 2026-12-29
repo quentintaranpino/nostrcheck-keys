@@ -48,10 +48,10 @@ describe('what changes', () => {
 	test('the tags of a profile count too', () => {
 		const diff = compareEvents(0, event(0, [['i', 'github:ada', 'proof'], ['emoji', 'x', 'y']], '{"name":"Ada","about":"x"}'), event(0, [['emoji', 'x', 'y']], '{"name":"Ada"}'));
 		expect(diff).toMatchObject({ removed: 2, kept: 2 });
-		expect(diff.warning).toBe('This removes 1 field and 1 tag from your profile.');
+		expect(diff.warning).toBe('This removes 1 field from your profile. This removes 1 tag from your profile.');
 	});
 	test('the content of each kind by its name', () => {
-		expect(compareEvents(3, event(3, [], '{}'), event(3, [])).warning).toBe('This removes the old relay data inside the list.');
+		expect(compareEvents(3, event(3, [], '{}'), event(3, [])).warning).toBe('This would be lost. The old relay data inside the list.');
 		expect(compareEvents(10000, undefined, event(10000, [], 'secret'))).toMatchObject({ hidden: 'added', part: 'The private part of the list' });
 		const both = compareEvents(10000, event(10000, [['p', key(1)], ['p', key(2)]], 'secret'), event(10000, [['p', key(1)]])).warning;
 		expect(both).toContain('removes 1 entry');

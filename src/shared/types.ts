@@ -8,16 +8,24 @@ type Call =
 	| { method: 'signEvent'; event: Template; pubkey: string }
 	| { method: 'nip04.encrypt' | 'nip04.decrypt' | 'nip44.encrypt' | 'nip44.decrypt'; peer: string; text: string };
 
-interface StoredKey { pubkey: string; name: string; ncryptsec: string; backedUp: boolean; createdAt: number }
+interface StoredKey { pubkey: string; name: string; ncryptsec: string; backedUp: boolean; createdAt: number; color?: number }
 /** `damaged` is only known with the keys open. */
-type KeyInfo = Omit<StoredKey, 'ncryptsec'> & { damaged: boolean };
-interface Settings { lockMinutes: number; relays: string[] }
+type KeyInfo = Omit<StoredKey, 'ncryptsec' | 'color'> & { damaged: boolean; color: number; picture: string };
+/** `language` is empty to follow the browser. `ask` is where a request is shown, in the popup of the toolbar or in a window of its own. */
+interface Settings { lockMinutes: number; relays: string[]; ask: 'popup' | 'window'; history: boolean; language: string }
 
 /** Where the signing window was left. */
 interface Place { left: number; top: number; width: number; height: number }
 
 /** One thing a site may do without asking, from `given` until `expires` (seconds). */
 interface Grant { origin: string; pubkey: string; what: string; given?: number; expires: number }
+
+/** `diff` is how many went, came and changed. `how` is whether the person was asked and said yes, it was allowed before, or the person said no. */
+interface LogEntry { at: number; origin: string; what: 'sign' | 'encrypt' | 'decrypt' | 'key'; kind: number; text: string; diff?: [number, number, number]; how: 'asked' | 'free' | 'no'; times: number }
+type SignedEntry = LogEntry & { pubkey: string };
+/** `chosen` is when the person picked a key for this site. Otherwise it gets the main one. */
+interface SiteView { origin: string; pubkey: string; chosen: boolean; knows: boolean; grants: Grant[]; signed: SignedEntry[] }
+interface SiteRow { origin: string; pubkey: string; free: number; sees: boolean; last: number }
 
 interface DiffItem { sign: '+' | '-' | '~'; label: string; detail: string }
 /** `part` is what the content is called, `moved` is another order of file servers, `same` is not a letter of difference. */
@@ -32,8 +40,8 @@ type Compare =
 	| { state: 'ready'; heard: Heard; first: boolean; older: boolean; ahead: boolean; diff: Diff };
 
 /** What the signing window shows. */
-interface PromptRequest { id: string; origin: string; call: Call; as: string; pubkey: string; canRemember: boolean; otherKey: boolean; compare: Compare | null; sameSite: number }
-interface PromptView { locked: boolean; waiting: number; request: PromptRequest | null }
+interface PromptRequest { id: string; origin: string; call: Call; as: string; color: number; pubkey: string; canRemember: boolean; otherKey: boolean; compare: Compare | null; sameSite: number }
+interface PromptView { language: string; locked: boolean; waiting: number; request: PromptRequest | null }
 
 interface RelayEntry { url: string; read: boolean; write: boolean; inbox: boolean }
 /** `partly` is when the starting relays answered and the ones of the person did not. */
@@ -47,4 +55,4 @@ interface ReviewPart { kind: number; first: boolean; ahead: boolean; diff: Diff 
 interface Review { token: string; parts: ReviewPart[]; heard: Heard }
 interface Published { kind: number; accepted: number; asked: number }
 
-export type { AddressState, AppState, Call, Compare, Diff, DiffItem, Grant, Heard, Identity, KeyInfo, Lists, NostrEvent, Place, PromptRequest, PromptView, Published, RelayEntry, Review, ReviewPart, Settings, StoredKey, Template, Trust };
+export type { AddressState, AppState, Call, Compare, Diff, DiffItem, Grant, Heard, Identity, KeyInfo, Lists, LogEntry, NostrEvent, Place, PromptRequest, PromptView, Published, RelayEntry, Review, ReviewPart, Settings, SignedEntry, SiteRow, SiteView, StoredKey, Template, Trust };

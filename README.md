@@ -8,12 +8,16 @@ Nostr keys and identity, in your browser. This extension keeps your Nostr keys e
 
 - Signs for any site that uses NIP-07, with NIP-44 and NIP-04 encryption.
 - Keeps several keys. Create them, import an nsec, a key in hex or an ncryptsec, and save protected copies.
-- Asks before it signs, in a small window that stays where you leave it, and says in plain words what the site wants.
-- Reads your current profile or list before a site replaces it, and shows what would be lost, also when only the order changes. If it can't read it, it doesn't sign. If few of your own relays answered, it says so.
+- Asks before it signs, under its icon or in a small window, and says in plain words what the site wants.
+- Shows what the site in front can do and takes it back. Each site can have its own key.
+- Keeps a list of what was signed on each site, encrypted and for 30 days. You can turn it off.
+- Reads your current profile or list before a site replaces it, and shows what would be lost, also when only the order changes. If most of a list would go, the window turns red. If it can't read it, it doesn't sign. If few of your own relays answered, it says so.
 - Shows your profile name, your address and whether it points to your key.
 - Edits your relays (kinds 10002 and 10050) and your file servers (kind 10063). If your own relays don't answer, you can still take them off your list, after a warning.
 
 It works with any relay, any file server and any address provider.
+
+It speaks English, Spanish and Catalan. Another language is one more file in `src/i18n` and one in `static/_locales`, and the tests say what is missing.
 
 ## Build it
 
@@ -52,6 +56,7 @@ Reload the pages that were already open. If you have another signer, turn it off
 |---|---|
 | `storage` | Your encrypted keys, settings and site permissions are kept in the browser |
 | `alarms` | To lock the keys after a time without use |
+| `activeTab` | To know which site is in front when you open the popup, and only then |
 | Read and change data on all sites | To offer `window.nostr` to the pages you visit. It adds that object and carries its messages, and does not read the page |
 
 There is no telemetry, no account and no remote code. The extension connects to your relays and your starting relays when you open its panel, when a site wants to replace a profile or a list, and when a site you allowed asks for your relays. It also asks the domain of your address where it points, and loads your profile picture from where it is kept. They see your IP address, as with any Nostr app.
@@ -62,6 +67,7 @@ The starting relays are `wss://relay.nostrcheck.me`, `wss://relay.damus.io`, `ws
 
 - On disk each key is an ncryptsec ([NIP-49](https://github.com/nostr-protocol/nips/blob/master/49.md)) under your password. There is no mode without a password, and nobody can recover it.
 - While unlocked, the keys are in the memory the browser gives to extensions (`storage.session`), which pages and content scripts can't read. The password is not kept.
+- The list of what was signed is encrypted with a key that comes from each private one, so it can't be read while they are locked. Of private messages only how many is kept, and of private windows nothing.
 - They lock after 15 minutes without use, or the time you choose, and when the browser closes. If the stored copy of one is damaged, the others still open.
 - Pages never get a private key. They don't get your public key either until you allow it.
 - A site can be allowed to see your public key and relays, to encrypt messages, and to sign notes, reposts, reactions, comments and live chat without asking, for 30 days at most. Profiles, lists, deletions, sign ins, unknown kinds and reading private messages are asked every time. So is everything from a site without a secure connection, except one on this same computer (`localhost`), and everything in a private window.

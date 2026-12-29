@@ -1,6 +1,7 @@
 /** What changes between the event a key has now and the one that would replace it. */
+import { t } from './i18n';
 import { normUrl, readServers } from './lists';
-import { count, isHexKey, plain, shortNpub } from './text';
+import { isHexKey, plain, shortNpub } from './text';
 import type { Diff, DiffItem, NostrEvent } from './types';
 
 const SHOWN = 30;
@@ -9,7 +10,7 @@ type Body = Pick<NostrEvent, 'tags' | 'content'>;
 
 const usage = (markers: string[]): string => {
 	const reads = markers.some(m => m != 'write'), writes = markers.some(m => m != 'read');
-	return reads && writes ? 'read and write' : reads ? 'read only' : 'write only';
+	return t(reads && writes ? 'diff.read-write' : reads ? 'diff.read' : 'diff.write');
 };
 
 const profileEntries = (content: string): Map<string, Entry> => {
@@ -39,23 +40,20 @@ const tagEntries = (kind: number, tags: string[][]): Map<string, Entry> => {
 };
 
 /** What the content of each kind is, in words. In the lists of NIP-51 it is the part that only its owner can read. */
-const partOf = (kind: number): string => kind == 3 ? 'The old relay data inside the list' : [10002, 10050, 10063].includes(kind) ? 'The text of the event' : 'The private part of the list';
+const partOf = (kind: number): string => t(kind == 3 ? 'part.follows' : [10002, 10050, 10063].includes(kind) ? 'part.text' : 'part.private');
 
 const warnProfile = (fields: number, tags: number, left: number): string => {
-	const what = [fields ? count(fields, 'field') : '', tags ? count(tags, 'tag') : ''].filter(Boolean).join(' and ');
-	if (fields && !left) return `This empties your profile.${tags ? ` It also removes ${count(tags, 'tag')}.` : ''}`;
-	return what ? `This removes ${what} from your profile.` : '';
+	const emptied = fields && !left;
+	return [emptied && t('lost.profile'), !emptied && fields && t('lost.fields', { n: fields }), tags && t('lost.tags', { n: tags })].filter(Boolean).join(' ');
 };
 
 const warnList = (kind: number, removed: number, before: number, after: number): string => {
 	if (!removed) return '';
-	const what = after == 0 ? `This empties the list. It has ${count(before, 'entry', 'entries')} now.`
-		: kind == 3 ? `This removes ${removed.toLocaleString('en')} of the ${before.toLocaleString('en')} entries in your follow list.`
-		: `This removes ${kind == 10002 || kind == 10050 ? count(removed, 'relay') : kind == 10063 ? count(removed, 'file server') : count(removed, 'entry', 'entries')}.`;
-	const why = kind == 10002 ? ' People who look for you there will stop finding your notes.'
-		: kind == 10050 ? ' Private messages sent there will not reach you.'
-		: kind == 10063 ? ' Apps will stop looking for your files there.' : '';
-	return what + why;
+	const what = after == 0 ? t('lost.all', { n: before })
+		: kind == 3 ? t('lost.follows', { n: removed, all: before })
+		: t(kind == 10002 || kind == 10050 ? 'lost.relays' : kind == 10063 ? 'lost.servers' : 'lost.entries', { n: removed });
+	const why = kind == 10002 ? t('lost.relays.why') : kind == 10050 ? t('lost.inbox.why') : kind == 10063 ? t('lost.servers.why') : '';
+	return why ? `${what} ${why}` : what;
 };
 
 /** Apps upload to the first file server, so another order is a change although nothing comes or goes. */
@@ -77,10 +75,10 @@ const compareEvents = (kind: number, before: Body | null | undefined, after: Bod
 	for (const [key, entry] of next) {
 		const was = old.get(key);
 		if (!was) added.push({ sign: '+', label: entry.label, detail: detail(entry) });
-		else if (was.value != entry.value) changed.push({ sign: '~', label: entry.label, detail: `${plain(was.value, 120) || 'nothing'} → ${plain(entry.value, 120) || 'nothing'}` });
+		else if (was.value != entry.value) changed.push({ sign: '~', label: entry.label, detail: t('diff.was', { before: plain(was.value, 120) || t('diff.empty'), after: plain(entry.value, 120) || t('diff.empty') }) });
 	}
 	const { moved, first, was } = orderOf(kind, before, after);
-	const order: DiffItem[] = moved ? [{ sign: '~', label: plain(readServers(after)[0], 200), detail: 'New order. Apps upload to the first one' }] : [];
+	const order: DiffItem[] = moved ? [{ sign: '~', label: plain(readServers(after)[0], 200), detail: t('diff.order') }] : [];
 	// What is lost goes first, so it is never the part cut off.
 	const items = [...removed, ...order, ...changed, ...added];
 	const was0 = before?.content || '';
@@ -92,8 +90,8 @@ const compareEvents = (kind: number, before: Body | null | undefined, after: Bod
 	const lostTags = lost.filter(isTag).length;
 	const warning = [
 		kind == 0 ? warnProfile(lost.length - lostTags, lostTags, [...next.keys()].filter(key => !isTag(key)).length) : warnList(kind, removed.length, old.size, next.size),
-		first && `Your uploads will go to ${plain(first, 200)} first, and not to ${plain(was, 200)}.`,
-		hidden == 'removed' && `This removes ${part[0].toLowerCase()}${part.slice(1)}.`,
+		first && t('lost.first', { now: plain(first, 200), before: plain(was, 200) }),
+		hidden == 'removed' && t('part.lost', { part }),
 	].filter(Boolean).join(' ');
 	return {
 		kept: old.size - removed.length - changed.length,
@@ -108,4 +106,7 @@ const compareEvents = (kind: number, before: Body | null | undefined, after: Bod
 /** Nothing that matters changes. Another way to write the same address doesn't count. */
 const isSame = (diff: Diff): boolean => !diff.added && !diff.removed && !diff.changed && !diff.hidden && !diff.moved;
 
-export { compareEvents, isSame };
+/** Most of a list, or all that was private in it, goes away. A single unfollow is not this, or nobody would read it any more. */
+const isGrave = (kind: number, diff: Diff): boolean => diff.removed > 0 && (diff.after == 0 || diff.removed >= 10 && diff.removed * 2 >= diff.before) || diff.hidden == 'removed' && kind != 3;
+
+export { compareEvents, isGrave, isSame };

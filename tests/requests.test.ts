@@ -104,3 +104,78 @@ test('without an answer from the relays a site is not told that there are none',
 	await wait();
 	expect(site.got).toMatchObject([{ error: 'It could not be done' }]);
 });
+
+/** A browser that opens the popup from the background, and one that doesn't. */
+const withAction = (openPopup: () => Promise<void>) => {
+	const action = { setBadgeText: vi.fn(async () => undefined), setPopup: vi.fn(async () => undefined), openPopup: vi.fn(openPopup) };
+	Object.assign(chrome, { action });
+	return action;
+};
+const inside = () => { const opened = openPort({}); mod.promptPort(opened.port); return opened; };
+afterEach(() => { delete (chrome as { action?: unknown }).action; });
+
+test('it asks in the popup when the browser lets it, and closing it is not a no', async () => {
+	let popup: ReturnType<typeof inside> | undefined;
+	const action = withAction(async () => { popup = inside(); });
+	const site = page(); mod.pagePort(site.port);
+	site.say({ id: '1', method: 'getPublicKey' });
+	await wait();
+	expect(chrome.windows.create).not.toHaveBeenCalled();
+	expect(shown(popup!)?.origin).toBe('https://a.example');
+	popup!.close();
+	await wait();
+	expect(site.got).toEqual([]);
+	expect(action.setBadgeText).toHaveBeenLastCalledWith({ text: '1' });
+	expect(action.setPopup).toHaveBeenLastCalledWith({ popup: 'prompt.html?popup' });
+	const again = inside();
+	await wait();
+	again.say({ id: shown(again)?.id, answer: 'allow', seconds: 0 });
+	await wait();
+	expect(site.got).toMatchObject([{ id: '1', result: expect.any(String) }]);
+	expect(action.setPopup).toHaveBeenLastCalledWith({ popup: 'popup.html' });
+	expect(action.setBadgeText).toHaveBeenLastCalledWith({ text: '' });
+});
+
+test('it asks in a window when the popup does not open, or when that was chosen', async () => {
+	const action = withAction(async () => { throw new Error('no'); });
+	const site = page(); mod.pagePort(site.port);
+	site.say({ id: '1', method: 'getPublicKey' });
+	await wait(400);
+	expect(chrome.windows.create).toHaveBeenCalledTimes(1);
+	expect(action.setPopup).toHaveBeenLastCalledWith({ popup: 'popup.html' });
+	prompt(1).close();
+	await wait();
+	expect(site.got).toMatchObject([{ error: 'The user rejected the request' }]);
+	const { read, saveSettings } = await import('../src/background/store');
+	await saveSettings({ ...await read('settings'), ask: 'window' });
+	action.openPopup.mockClear();
+	site.say({ id: '2', method: 'getPublicKey' });
+	await wait();
+	expect(action.openPopup).not.toHaveBeenCalled();
+	expect(chrome.windows.create).toHaveBeenCalledTimes(2);
+});
+
+test('a site gets the key chosen for it, and what it signs is written down', async () => {
+	const { allow } = await import('../src/background/grants');
+	const { choose } = await import('../src/background/sites');
+	const { history } = await import('../src/background/history');
+	await vault.create('Other', 'a password for tests');
+	const [first, other] = (await vault.state()).keys.map(key => key.pubkey);
+	const chosen = (await vault.state()).active == first ? other : first;
+	await choose('https://a.example', chosen);
+	const event = { kind: 1, content: 'hi', tags: [], created_at: Math.floor(Date.now() / 1000) };
+	await allow('https://a.example', chosen, { method: 'signEvent', event } as never, 3600);
+	const site = page(), secret = page('https://a.example', true); mod.pagePort(site.port);
+	site.say({ id: '1', method: 'signEvent', params: [event] });
+	await wait(60);
+	expect(site.got).toMatchObject([{ result: { pubkey: chosen, content: 'hi' } }]);
+	expect(await history('https://a.example')).toMatchObject([{ how: 'free', text: 'hi', pubkey: chosen }]);
+	mod.pagePort(secret.port);
+	secret.say({ id: '1', method: 'signEvent', params: [event] });
+	await wait(60);
+	const window = prompt(1); await wait();
+	window.say({ id: shown(window)?.id, answer: 'allow', seconds: 0 });
+	await wait(60);
+	expect(secret.got).toMatchObject([{ result: { pubkey: chosen } }]);
+	expect(await history('https://a.example')).toHaveLength(1);
+});

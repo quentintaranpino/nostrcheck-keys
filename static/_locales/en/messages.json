@@ -1,0 +1,5 @@
+{
+	"description": {
+		"message": "Nostr keys and identity. Signs with keys kept encrypted on your device."
+	}
+}

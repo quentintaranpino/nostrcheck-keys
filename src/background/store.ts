@@ -1,17 +1,22 @@
 /** What is kept on disk. Keys are only here encrypted. */
+import { isLanguage, setLanguage, t } from '../shared/i18n';
 import { isRelayUrl, normUrl } from '../shared/lists';
 import type { Grant, Place, Settings, StoredKey } from '../shared/types';
 import { api } from './api';
 
-interface Stored { keys: StoredKey[]; active: string; grants: Grant[]; settings: Settings; place: Place | null }
+interface Stored { keys: StoredKey[]; active: string; grants: Grant[]; settings: Settings; place: Place | null; sites: Record<string, string>; log: Record<string, string>; faces: Record<string, string> }
 
 const LOCK_MINUTES = [5, 15, 30, 60, 240];
 // Only where to start looking. Editable in the settings.
 const FIRST_RELAYS = ['wss://relay.nostrcheck.me', 'wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol', 'wss://purplepag.es'];
 
-const EMPTY: Stored = { keys: [], active: '', grants: [], settings: { lockMinutes: 15, relays: FIRST_RELAYS }, place: null };
+const EMPTY: Stored = { keys: [], active: '', grants: [], settings: { lockMinutes: 15, relays: FIRST_RELAYS, ask: 'popup', history: true, language: '' }, place: null, sites: {}, log: {}, faces: {} };
 
-const read = async <K extends keyof Stored>(name: K): Promise<Stored[K]> => (await api.storage.local.get(name))[name] as Stored[K] ?? EMPTY[name];
+const read = async <K extends keyof Stored>(name: K): Promise<Stored[K]> => {
+	const value = (await api.storage.local.get(name))[name] as Stored[K] | undefined;
+	// Settings saved by an older version don't have the new ones.
+	return name == 'settings' ? { ...EMPTY.settings, ...value as Settings | undefined } as Stored[K] : value ?? EMPTY[name];
+};
 
 let last: Promise<unknown> = Promise.resolve();
 
@@ -27,9 +32,9 @@ const change = <K extends keyof Stored>(name: K, next: (value: Stored[K]) => Sto
 };
 
 /** Several values written in one go, so a browser that dies in the middle never leaves half of them. */
-const changeAll = (next: (all: Pick<Stored, 'keys' | 'active' | 'grants'>) => Partial<Stored>): Promise<Partial<Stored>> => {
+const changeAll = (next: (all: Pick<Stored, 'keys' | 'active' | 'grants' | 'sites' | 'log' | 'faces'>) => Partial<Stored>): Promise<Partial<Stored>> => {
 	const done = last.then(async () => {
-		const values = next(structuredClone({ keys: await read('keys'), active: await read('active'), grants: await read('grants') }));
+		const values = next(structuredClone({ keys: await read('keys'), active: await read('active'), grants: await read('grants'), sites: await read('sites'), log: await read('log'), faces: await read('faces') }));
 		await api.storage.local.set(values);
 		return values;
 	});
@@ -41,12 +46,16 @@ const changeAll = (next: (all: Pick<Stored, 'keys' | 'active' | 'grants'>) => Pa
 const recall = async <T>(name: 'plan' | 'refused' | 'sent'): Promise<T | undefined> => (await api.storage.session.get(name))[name] as T | undefined;
 const note = (name: 'plan' | 'refused' | 'sent', value: unknown): Promise<void> => api.storage.session.set({ [name]: value });
 
-const saveSettings = async (lockMinutes: unknown, relays: unknown): Promise<Settings> => {
-	if (!LOCK_MINUTES.includes(lockMinutes as number)) throw new Error('Choose one of the times on the list.');
+const saveSettings = async ({ lockMinutes, relays, ask, history, language }: Record<string, unknown>): Promise<Settings> => {
+	if (!LOCK_MINUTES.includes(lockMinutes as number)) throw new Error(t('error.time'));
 	const urls = Array.isArray(relays) ? [...new Set(relays.filter(isRelayUrl).map(normUrl))] : [];
-	if (urls.length < 2) throw new Error('Keep at least two relays, so one can be compared with another.');
-	if (urls.length > 12) throw new Error('Twelve relays at most.');
-	return change('settings', () => ({ lockMinutes: lockMinutes as number, relays: urls }));
+	if (urls.length < 2) throw new Error(t('error.two-relays'));
+	if (urls.length > 12) throw new Error(t('error.twelve-relays'));
+	if (history === false) await change('log', () => ({}));
+	return change('settings', () => ({ lockMinutes: lockMinutes as number, relays: urls, ask: ask == 'window' ? 'window' : 'popup', history: history !== false, language: isLanguage(language) ? language : '' }));
 };
 
-export { FIRST_RELAYS, LOCK_MINUTES, change, changeAll, note, read, recall, saveSettings };
+/** The background can wake up at any moment, so what writes for the person asks for this first. */
+const loadLanguage = async (): Promise<string> => setLanguage((await read('settings')).language);
+
+export { FIRST_RELAYS, LOCK_MINUTES, change, changeAll, loadLanguage, note, read, recall, saveSettings };

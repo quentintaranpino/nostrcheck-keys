@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'preact/hooks';
+import { t } from '../shared/i18n';
 import { normUrl, typedUrl } from '../shared/lists';
 import { kindName } from '../shared/kinds';
 import type { Lists, Published, RelayEntry, Review } from '../shared/types';
-import { Changes, Doubt, Field, Problem, call, useTask } from './parts';
+import { Changes, Doubt, Field, Problem, Title, call, useTask } from './parts';
 
-const USES = [['write', 'Write'], ['read', 'Read'], ['inbox', 'Inbox']] as const;
+const USES = [['write', 'lists.write'], ['read', 'lists.read'], ['inbox', 'lists.inbox']] as const;
 
-const ListsTab = () => {
-	const [what, setWhat] = useState<'relays' | 'servers'>('relays');
+const ListsTab = ({ first = 'relays', back }: { first?: 'relays' | 'servers'; back: () => void }) => {
+	const [what, setWhat] = useState<'relays' | 'servers'>(first);
 	const [lists, setLists] = useState<Lists | null>(null);
 	const [relays, setRelays] = useState<RelayEntry[]>([]);
 	const [servers, setServers] = useState<string[]>([]);
@@ -32,8 +33,8 @@ const ListsTab = () => {
 		event.preventDefault();
 		task.run(async () => {
 			const url = typedUrl(typed, what == 'relays' ? 'wss' : 'https');
-			if (!url) throw new Error(what == 'relays' ? 'That is not a relay address. It looks like wss://relay.example.com.' : 'That is not a file server address. It looks like https://files.example.com.');
-			if (what == 'relays' ? relays.some(r => r.url == url) : servers.some(s => normUrl(s) == url)) throw new Error('It is already on the list.');
+			if (!url) throw new Error(t(what == 'relays' ? 'error.relay-address' : 'error.server-address'));
+			if (what == 'relays' ? relays.some(r => r.url == url) : servers.some(s => normUrl(s) == url)) throw new Error(t('error.on-list'));
 			if (what == 'relays') setRelays([...relays, { url, read: true, write: true, inbox: false }]);
 			else setServers([...servers, url]);
 			setTyped('');
@@ -43,24 +44,24 @@ const ListsTab = () => {
 	const publish = (): Promise<void> => task.run(async () => {
 		try {
 			const results = await call<Published[]>('publish', { token: review?.token });
-			setSaid(results.map(r => r.accepted ? `${kindName(r.kind)} published. ${r.accepted} of ${r.asked} relays took it.` : `No relay took the ${kindName(r.kind).toLowerCase()}. Try again.`).join(' '));
+			setSaid(results.map(r => r.accepted ? t('review.done', { what: kindName(r.kind), n: r.accepted, all: r.asked }) : t('review.failed', { what: kindName(r.kind) })).join(' '));
 			await load();
 		} finally { setReview(null); }
 	});
 
 	if (review) return <>
-		<h1>Review the change</h1>
+		<h1>{t('review.title')}</h1>
 		{review.parts.map(part => <div class="stack" key={part.kind}>
-			<div class="tight"><h3>{kindName(part.kind)}</h3>{part.first && <p class="hint">You have none yet, so this will be the first.</p>}</div>
-			{part.ahead && <div class="note"><p>Your current list is dated in the future. The new one takes a date just after it, and some relays may refuse it.</p></div>}
+			<div class="tight"><h3>{kindName(part.kind)}</h3>{part.first && <p class="hint">{t('review.first')}</p>}</div>
+			{part.ahead && <div class="note"><p>{t('review.ahead')}</p></div>}
 			{part.diff.warning && <div class="note danger"><p>{part.diff.warning}</p></div>}
 			<Changes diff={part.diff} />
 		</div>)}
 		<Doubt heard={review.heard} />
-		<p class="hint">Compared with your current lists, read from {review.heard.answered} of {review.heard.asked} relays. The result is public.</p>
+		<p class="hint">{t('review.compared', { n: review.heard.answered, all: review.heard.asked })}</p>
 		<div class="dock">
 			<Problem text={task.error} />
-			<div class="actions"><button type="button" class="btn wide" onClick={() => setReview(null)}>Go back</button><button type="button" class="btn primary wide" disabled={task.busy} onClick={publish}>{task.busy ? 'Publishing…' : 'Publish'}</button></div>
+			<div class="actions"><button type="button" class="btn wide" onClick={() => setReview(null)}>{t('review.back')}</button><button type="button" class="btn primary wide" disabled={task.busy} onClick={publish}>{task.busy ? t('review.publishing') : t('review.publish')}</button></div>
 		</div>
 	</>;
 
@@ -68,38 +69,39 @@ const ListsTab = () => {
 	const trust = lists?.trust[what];
 	const readable = trust == 'sure' || trust == 'partly';
 	return <>
+		<Title text={t('lists.title')} back={back} />
 		<div class="seg">
-			<button type="button" aria-pressed={what == 'relays'} onClick={() => { setWhat('relays'); task.clear(); setSaid(''); }}>Relays</button>
-			<button type="button" aria-pressed={what == 'servers'} onClick={() => { setWhat('servers'); task.clear(); setSaid(''); }}>File servers</button>
+			<button type="button" aria-pressed={what == 'relays'} onClick={() => { setWhat('relays'); task.clear(); setSaid(''); }}>{t('lists.relays')}</button>
+			<button type="button" aria-pressed={what == 'servers'} onClick={() => { setWhat('servers'); task.clear(); setSaid(''); }}>{t('lists.servers')}</button>
 		</div>
 		<div role="status">{said && <div class="note done"><p>{said}</p></div>}</div>
-		{!lists && !reading.error && <p class="hint" role="status">Reading your lists from your relays…</p>}
+		{!lists && !reading.error && <p class="hint" role="status">{t('lists.reading')}</p>}
 		<Problem text={reading.error} />
 		{lists && !readable && <>
-			<div class="note danger" role="alert"><p>Not enough relays answered, so your lists can't be changed now. Nothing was published.</p><button type="button" class="btn sm" onClick={load}>Try again</button></div>
-			<p class="hint">{lists.answered} of {lists.asked} relays answered.</p>
+			<div class="note danger" role="alert"><p>{t('lists.unread')}</p><button type="button" class="btn sm" onClick={load}>{t('try-again')}</button></div>
+			<p class="hint">{t('lists.answered', { n: lists.answered, all: lists.asked })}</p>
 		</>}
-		{lists && trust == 'partly' && <div class="note danger"><p>{lists.quiet.length ? `These relays of yours did not answer. ${lists.quiet.join(', ')}. If one of them has a newer list, what is only there would be lost.` : 'Not enough of your own relays answered. If one of them has a newer list, what is only there would be lost.'}</p><label class="check"><input type="checkbox" checked={accepted} onChange={event => setAccepted(event.currentTarget.checked)} /><span>Go on with the list the others have</span></label></div>}
+		{lists && trust == 'partly' && <div class="note danger"><p>{lists.quiet.length ? t('lists.quiet', { list: lists.quiet.join(', ') }) : t('lists.quiet-some')}</p><label class="check"><input type="checkbox" checked={accepted} onChange={event => setAccepted(event.currentTarget.checked)} /><span>{t('lists.go-on')}</span></label></div>}
 		{lists && readable && <>
 			{what == 'relays' && (relays.length ? <ul>{relays.map(relay => <li class="entry" key={relay.url}>
 				<span class="mono">{relay.url}</span>
 				<div>
-					<span class="chips">{USES.map(([use, label]) => <button type="button" class="chip" key={use} aria-pressed={relay[use]} aria-label={`${label} ${relay.url}`} onClick={() => setUse(relay.url, use)}>{label}</button>)}</span>
-					<button type="button" class="btn sm" aria-label={`Remove ${relay.url}`} onClick={() => setRelays(relays.filter(r => r != relay))}>Remove</button>
+					<span class="chips">{USES.map(([use, label]) => <button type="button" class="chip" key={use} aria-pressed={relay[use]} aria-label={`${t(label)} ${relay.url}`} onClick={() => setUse(relay.url, use)}>{t(label)}</button>)}</span>
+					<button type="button" class="btn sm" aria-label={t('lists.remove', { url: relay.url })} onClick={() => setRelays(relays.filter(r => r != relay))}>{t('remove')}</button>
 				</div>
-			</li>)}</ul> : <p>You have no relay list. Add the relays you use, and apps will know where to find you.</p>)}
+			</li>)}</ul> : <p>{t('lists.no-relays')}</p>)}
 			{what == 'servers' && (servers.length ? <ol>{servers.map((url, i) => <li class="entry" key={url}>
-				<div class="tight start"><span class="mono">{url}</span><span class="hint">{i == 0 ? 'First. Apps upload here' : 'Keeps copies'}</span></div>
+				<div class="tight start"><span class="mono">{url}</span><span class="hint">{t(i == 0 ? 'lists.first' : 'lists.copies')}</span></div>
 				<div><span class="actions">
-					{i > 0 && <button type="button" class="btn sm" aria-label={`Make ${url} the first`} onClick={() => setServers([url, ...servers.filter(s => s != url)])}>Make first</button>}
-				</span><button type="button" class="btn sm" aria-label={`Remove ${url}`} onClick={() => setServers(servers.filter(s => s != url))}>Remove</button></div>
-			</li>)}</ol> : <p>You have no file servers on your list. Add one, and apps will upload there.</p>)}
-			<form onSubmit={add}><Field label={what == 'relays' ? 'Add a relay' : 'Add a file server'} value={typed} onInput={setTyped} mono placeholder={what == 'relays' ? 'wss://' : 'https://'} action={<button class="btn sm" disabled={!typed.trim()}>Add</button>} /></form>
-			{what == 'relays' && <p class="hint">Write is where your notes go, Read is where others reach you, Inbox is for private messages.</p>}
-			<p class="hint">Your current lists were read from {lists.answered} of {lists.asked} relays.</p>
+					{i > 0 && <button type="button" class="btn sm" aria-label={t('lists.make-first-named', { url })} onClick={() => setServers([url, ...servers.filter(s => s != url)])}>{t('lists.make-first')}</button>}
+				</span><button type="button" class="btn sm" aria-label={t('lists.remove', { url })} onClick={() => setServers(servers.filter(s => s != url))}>{t('remove')}</button></div>
+			</li>)}</ol> : <p>{t('lists.no-servers')}</p>)}
+			<form onSubmit={add}><Field label={t(what == 'relays' ? 'lists.add-relay' : 'lists.add-server')} value={typed} onInput={setTyped} mono placeholder={what == 'relays' ? 'wss://' : 'https://'} action={<button class="btn sm" disabled={!typed.trim()}>{t('add')}</button>} /></form>
+			{what == 'relays' && <p class="hint">{t('lists.uses')}</p>}
+			<p class="hint">{t('lists.read-from', { n: lists.answered, all: lists.asked })}</p>
 			<div class="dock">
 				<Problem text={task.error} />
-				<button type="button" class="btn primary" disabled={task.busy || trust == 'partly' && !accepted} onClick={check}>{task.busy ? 'Reading your current list…' : 'Review and publish'}</button>
+				<button type="button" class="btn primary" disabled={task.busy || trust == 'partly' && !accepted} onClick={check}>{task.busy ? t('lists.reading-one') : t('lists.review')}</button>
 			</div>
 		</>}
 	</>;

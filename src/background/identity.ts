@@ -1,19 +1,19 @@
 /** The identity panel, and changing the relay and file server lists from it. */
 import { finalizeEvent } from 'nostr-tools/pure';
 import { compareEvents, isSame } from '../shared/diff';
+import { t } from '../shared/i18n';
 import { isPublic, isRelayUrl, isServerUrl, nextInbox, nextRelayList, nextServers, normUrl, readProfile, readRelays, readServers, type Next } from '../shared/lists';
 import { plain } from '../shared/text';
 import type { Identity, NostrEvent, Published, RelayEntry, Review, ReviewPart } from '../shared/types';
 import { isObject } from '../shared/validate';
 import { now } from './api';
 import { publish, readLatest, type Current } from './relays';
-import { note, read, recall } from './store';
+import { change, note, read, recall } from './store';
 import { withSecret } from './vault';
 
 const LISTS = [10002, 10050, 10063];
 // Further than this, the date of a copy is not a clock that is a little off.
 const AHEAD = 600;
-const NOT_SURE = 'Not enough relays answered, so nothing was changed. Try again in a moment.';
 
 // Kept in the session, because someone can take longer to read it than the background stays awake.
 interface Plan { token: string; pubkey: string; until: number; parts: { kind: number; next: Next; before?: NostrEvent }[]; relays: string[] }
@@ -21,14 +21,17 @@ let taken = '';
 
 const activeKey = async (): Promise<string> => {
 	const pubkey = await read('active');
-	if (!pubkey) throw new Error('There are no keys yet.');
+	if (!pubkey) throw new Error(t('error.no-keys'));
 	return pubkey;
 };
 
 const load = async (): Promise<Identity> => {
-	const current = await readLatest(await activeKey(), [0, ...LISTS], (await read('settings')).relays);
+	const pubkey = await activeKey();
+	const current = await readLatest(pubkey, [0, ...LISTS], (await read('settings')).relays);
 	const { events, heard, quiet, trust } = current;
 	const profile = readProfile(events.get(0));
+	// So the other pages can show the picture without asking the relays.
+	if ((events.has(0) || trust(0) == 'sure') && (await read('faces'))[pubkey] != profile.picture) await change('faces', faces => ({ ...faces, [pubkey]: profile.picture }));
 	return {
 		sure: trust(0, ...LISTS) == 'sure', trust: { relays: trust(10002, 10050), servers: trust(10063) }, quiet,
 		answered: heard.answered, asked: heard.asked, ownAsked: heard.ownAsked, ownAnswered: heard.ownAnswered,
@@ -45,11 +48,11 @@ const plans = (what: string, input: Record<string, unknown>, current: Current): 
 	const part = (kind: number, next: Next) => ({ kind, next, before: current.events.get(kind) });
 	if (what == 'servers') {
 		const servers = [...new Set((Array.isArray(input.servers) ? input.servers : []).filter(isServerUrl))].slice(0, 50);
-		if (!servers.length) throw new Error('Keep at least one file server.');
+		if (!servers.length) throw new Error(t('error.one-server'));
 		return [part(10063, nextServers(current.events.get(10063), servers))];
 	}
 	const relays = readEntries(input.relays);
-	if (!relays.some(r => r.read || r.write)) throw new Error('Keep at least one relay to read from or write to.');
+	if (!relays.some(r => r.read || r.write)) throw new Error(t('error.one-relay'));
 	return [part(10002, nextRelayList(current.events.get(10002), relays)), part(10050, nextInbox(current.events.get(10050), relays))];
 };
 
@@ -60,9 +63,9 @@ const review = async (what: string, input: Record<string, unknown>): Promise<Rev
 	const current = await readLatest(pubkey, kinds, (await read('settings')).relays);
 	const trust = current.trust(...kinds);
 	// With the relays of the person silent, only the person can decide to go on. Dead relays could never be taken off otherwise.
-	if (trust == 'no' || trust == 'partly' && input.accepted !== true) throw new Error(NOT_SURE);
+	if (trust == 'no' || trust == 'partly' && input.accepted !== true) throw new Error(t('error.not-sure'));
 	const versions = isObject(input.versions) ? input.versions : {};
-	if (kinds.some(kind => (current.events.get(kind)?.id || '') != (versions[kind] || ''))) throw new Error('Your list changed in another app. Load it again before you change it.');
+	if (kinds.some(kind => (current.events.get(kind)?.id || '') != (versions[kind] || ''))) throw new Error(t('error.list-changed'));
 	const parts = plans(what, input, current);
 	const review: ReviewPart[] = [];
 	const changed = parts.filter(({ kind, next, before }) => {
@@ -71,10 +74,10 @@ const review = async (what: string, input: Record<string, unknown>): Promise<Rev
 		review.push({ kind, first: !before, ahead: !!before && before.created_at > now() + AHEAD, diff });
 		return true;
 	});
-	if (!changed.length) throw new Error('Nothing has changed.');
+	if (!changed.length) throw new Error(t('error.nothing-changed'));
 	// Only what is new is checked, so an old entry never blocks a change.
 	const local = review.flatMap(p => p.diff.items).find(i => i.sign == '+' && /^(wss?|https?):/.test(i.label) && !isPublic(i.label));
-	if (local) throw new Error(`${local.label} only works on this computer or network, so it can't go on a public list.`);
+	if (local) throw new Error(t('error.local', { url: local.label }));
 	const written = what == 'relays' ? readEntries(input.relays).filter(r => r.write).map(r => r.url) : [];
 	const plan: Plan = { token: crypto.randomUUID(), pubkey, until: Date.now() + 120000, parts: changed, relays: [...new Set([...written, ...current.relays])] };
 	await note('plan', plan);
@@ -84,7 +87,7 @@ const review = async (what: string, input: Record<string, unknown>): Promise<Rev
 /** Signs and publishes what was just reviewed. */
 const publishPlan = async (token: unknown): Promise<Published[]> => {
 	const chosen = await recall<Plan | null>('plan');
-	if (!chosen || taken == chosen.token || chosen.token != token || chosen.until < Date.now() || chosen.pubkey != await activeKey()) throw new Error('Too much time has passed. Review the change again.');
+	if (!chosen || taken == chosen.token || chosen.token != token || chosen.until < Date.now() || chosen.pubkey != await activeKey()) throw new Error(t('error.late'));
 	taken = chosen.token;
 	await note('plan', null);
 	const results: Published[] = [];
@@ -92,7 +95,7 @@ const publishPlan = async (token: unknown): Promise<Published[]> => {
 		const { id, pubkey, created_at, tags, content, sig } = await withSecret(chosen.pubkey, secret => finalizeEvent({ kind, ...next, created_at: Math.max(now(), (before?.created_at || 0) + 1) }, secret));
 		results.push({ kind, ...await publish(chosen.relays, { id, pubkey, created_at, kind, tags, content, sig }) });
 	}
-	if (!results.some(r => r.accepted)) throw new Error('No relay confirmed the change. One that was slow could still have taken it, so look at your list again in a moment.');
+	if (!results.some(r => r.accepted)) throw new Error(t('error.not-published'));
 	return results;
 };
 

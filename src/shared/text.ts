@@ -1,4 +1,5 @@
 import { npubEncode } from 'nostr-tools/nip19';
+import { locale } from './i18n';
 
 // Controls, direction marks and characters that draw nothing. The ones that emoji and some scripts need stay
 // where they have a use, one at a time, and are marked when they come in a row.
@@ -16,12 +17,10 @@ const isHexKey = (value: unknown): value is string => typeof value == 'string' &
 const npub = (pubkey: string): string => { try { return npubEncode(pubkey); } catch { return pubkey; } };
 const shortNpub = (pubkey: string): string => { const full = npub(pubkey); return `${full.slice(0, 12)}…${full.slice(-8)}`; };
 
-const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en')} ${n == 1 ? one : many}`;
-
 /** A date from seconds, or empty when it is out of what a date can be. */
 const dateOf = (seconds: number): string => {
 	const date = new Date(seconds * 1000);
-	return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+	return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(locale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 };
 
-export { count, dateOf, isHexKey, npub, plain, shortNpub };
+export { dateOf, isHexKey, npub, plain, shortNpub };

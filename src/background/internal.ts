@@ -1,16 +1,18 @@
 /** Messages from the pages of the extension. The sender is checked before they get here. */
+import { t } from '../shared/i18n';
 import { isObject } from '../shared/validate';
 import { addressState } from './nip05';
-import * as grants from './grants';
+import { revoke } from './grants';
 import * as identity from './identity';
 import { dropKey, forgetRelays, refresh } from './requests';
-import { read, saveSettings } from './store';
+import { loadLanguage, read, saveSettings } from './store';
+import * as sites from './sites';
 import * as vault from './vault';
 
 type Handler = (input: Record<string, unknown>) => Promise<unknown>;
 
 const needsOpen = (run: Handler): Handler => async input => {
-	if (await vault.isLocked()) throw new Error('Unlock first.');
+	if (await vault.isLocked()) throw new Error(t('error.unlock-first'));
 	return run(input);
 };
 
@@ -29,9 +31,12 @@ const HANDLERS: Record<string, Handler> = {
 	'key.reveal': needsOpen(({ pubkey, password }) => vault.reveal(pubkey, password)),
 	'key.export': needsOpen(({ pubkey, password, filePassword }) => vault.exportKey(pubkey, password, filePassword)),
 	'key.saved': needsOpen(({ pubkey }) => vault.markSaved(pubkey)),
-	sites: needsOpen(grants.list),
-	'sites.revoke': needsOpen(({ origin, pubkey, what }) => grants.revoke(origin, pubkey, what)),
-	settings: needsOpen(({ lockMinutes, relays }) => saveSettings(lockMinutes, relays)),
+	site: needsOpen(({ origin }) => sites.view(origin)),
+	'site.key': needsOpen(({ origin, pubkey }) => sites.choose(origin, pubkey)),
+	'site.forget': needsOpen(({ origin }) => sites.forget(origin)),
+	sites: needsOpen(sites.all),
+	'sites.revoke': needsOpen(({ origin, pubkey, what }) => revoke(origin, pubkey, what)),
+	settings: needsOpen(saveSettings),
 	identity: needsOpen(identity.load),
 	address: needsOpen(async ({ address }) => addressState(String(address ?? ''), await read('active'))),
 	review: needsOpen(input => identity.review(input.what == 'servers' ? 'servers' : 'relays', input)),
@@ -41,6 +46,7 @@ const HANDLERS: Record<string, Handler> = {
 const internal = async (message: unknown): Promise<unknown> => {
 	const name = isObject(message) ? String(message.do) : '';
 	if (!isObject(message) || !Object.hasOwn(HANDLERS, name)) throw new Error('Unknown request');
+	await loadLanguage();
 	const result = await HANDLERS[name](message);
 	if (name != 'lock') await vault.touch();
 	return result ?? null;

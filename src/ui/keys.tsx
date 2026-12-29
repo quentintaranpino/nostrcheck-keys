@@ -1,10 +1,10 @@
 import { getPublicKey } from 'nostr-tools/pure';
 import { hexToBytes } from 'nostr-tools/utils';
 import { useEffect, useState } from 'preact/hooks';
+import { t } from '../shared/i18n';
 import { npub, shortNpub } from '../shared/text';
 import type { AppState, KeyInfo } from '../shared/types';
-import { CopyButton } from './identity';
-import { Avatar, Field, Problem, call, useTask } from './parts';
+import { Avatar, Field, Problem, Rich, Title, call, useTask } from './parts';
 
 const MIN = 10;
 
@@ -14,8 +14,17 @@ const npubOfHex = (text: string): string => {
 	try { return shortNpub(getPublicKey(hexToBytes(text.trim().toLowerCase()))); } catch { return ''; }
 };
 
+const CopyButton = ({ text, label }: { text: string; label: string }) => {
+	const [said, setSaid] = useState('');
+	const copy = async (): Promise<void> => {
+		try { await navigator.clipboard.writeText(text); setSaid(t('copied')); } catch { setSaid(t('not-copied')); }
+		setTimeout(() => setSaid(''), 2000);
+	};
+	return <button type="button" class="btn sm" aria-label={label} onClick={copy}><span aria-live="polite">{said || t('copy')}</span></button>;
+};
+
 /** A new key or one that already exists. The first one also sets the password. */
-const KeyForm = ({ first, onDone }: { first?: boolean; onDone: () => void }) => {
+const KeyForm = ({ first, onDone, back }: { first?: boolean; onDone: () => void; back?: () => void }) => {
 	const [how, setHow] = useState<'create' | 'import'>('create');
 	const [name, setName] = useState('');
 	const [text, setText] = useState('');
@@ -28,30 +37,27 @@ const KeyForm = ({ first, onDone }: { first?: boolean; onDone: () => void }) => 
 	const submit = (event: Event): void => {
 		event.preventDefault();
 		run(async () => {
-			if (first && password.length < MIN) throw new Error(`Use ${MIN} characters or more for the password.`);
-			if (first && password != again) throw new Error('The two passwords are not the same.');
+			if (first && password.length < MIN) throw new Error(t('error.short', { n: MIN }));
+			if (first && password != again) throw new Error(t('error.not-same'));
 			await (how == 'create' ? call('key.create', { name, password }) : call('key.import', { text, copyPassword, name, password }));
 			onDone();
 		});
 	};
 	return <>
-		<div class="tight">
-			<h1>{first ? 'Your keys, on your device' : 'Add a key'}</h1>
-			{first && <p class="hint">They are encrypted here with your password and never leave this browser. Reading your profile and lists shows your IP address to your relays.</p>}
-		</div>
+		{back ? <Title text={t('keys.add')} back={back} /> : <div class="tight"><h1>{t('keys.first')}</h1><p class="hint">{t('keys.first.hint')}</p></div>}
 		<div class="seg">
-			<button type="button" aria-pressed={how == 'create'} onClick={() => { setHow('create'); clear(); }}>New key</button>
-			<button type="button" aria-pressed={how == 'import'} onClick={() => { setHow('import'); clear(); }}>I have one</button>
+			<button type="button" aria-pressed={how == 'create'} onClick={() => { setHow('create'); clear(); }}>{t('keys.new')}</button>
+			<button type="button" aria-pressed={how == 'import'} onClick={() => { setHow('import'); clear(); }}>{t('keys.have')}</button>
 		</div>
 		<form class="stack" onSubmit={submit}>
-			{how == 'import' && <Field label="Private key" value={text} onInput={setText} secret fresh mono hint="It starts with nsec1, or with ncryptsec1 if it is a protected copy. In hex it is 64 characters." />}
-			{fromHex && <div class="note" role="status"><p>This is the key of <span class="mono">{fromHex}</span>. If that is not you, you pasted a public key.</p></div>}
-			{how == 'import' && isCopy && <Field label="Password of that copy" value={copyPassword} onInput={setCopyPassword} secret />}
-			<Field label="Name for this key" value={name} onInput={setName} placeholder="Only you see it" />
-			<Field label={first ? 'New password' : 'Your password'} value={password} onInput={setPassword} secret fresh={first} hint={first ? `${MIN} characters or more. Nobody can recover it for you.` : 'The one you unlock with.'} />
-			{first && <Field label="Repeat the password" value={again} onInput={setAgain} secret fresh />}
+			{how == 'import' && <Field label={t('keys.private')} value={text} onInput={setText} secret fresh mono hint={t('keys.private.hint')} />}
+			{fromHex && <div class="note" role="status"><p><Rich k="keys.hex" npub={<span class="mono">{fromHex}</span>} /></p></div>}
+			{how == 'import' && isCopy && <Field label={t('keys.copy-password')} value={copyPassword} onInput={setCopyPassword} secret />}
+			<Field label={t('keys.name')} value={name} onInput={setName} placeholder={t('keys.name.placeholder')} />
+			<Field label={t(first ? 'keys.new-password' : 'your-password')} value={password} onInput={setPassword} secret fresh={first} hint={first ? t('keys.new-password.hint', { n: MIN }) : t('unlock-with')} />
+			{first && <Field label={t('keys.repeat')} value={again} onInput={setAgain} secret fresh />}
 			<Problem text={error} />
-			<button class="btn primary" disabled={busy || !password || how == 'import' && !text.trim()}>{busy ? 'Encrypting…' : how == 'create' ? 'Create the key' : 'Add the key'}</button>
+			<button class="btn primary" disabled={busy || !password || how == 'import' && !text.trim()}>{t(busy ? 'keys.encrypting' : how == 'create' ? 'keys.create' : 'keys.add-it')}</button>
 		</form>
 	</>;
 };
@@ -71,17 +77,17 @@ const Forgot = ({ keys, onDone, onCancel }: { keys: KeyInfo[]; onDone: () => voi
 	const [sure, setSure] = useState(false);
 	const { busy, error, run } = useTask();
 	return <div class="stack">
-		<div class="tight"><h1>Forgot the password?</h1><p class="hint">Nobody can recover it. You can start again and import your keys from the copies you saved.</p></div>
+		<div class="tight"><h1>{t('forgot')}</h1><p class="hint">{t('forgot.hint')}</p></div>
 		<ul>{keys.map(key => <li key={key.pubkey} class="row">
-			<Avatar name={key.name} small />
+			<Avatar name={key.name} picture={key.picture} color={key.color} small />
 			<span class="grow"><span>{key.name}</span><span class="mono">{shortNpub(key.pubkey)}</span></span>
-			{key.damaged ? <span class="state bad">Damaged</span> : <button type="button" class="btn sm" aria-label={`Save the encrypted copy of ${key.name}`} onClick={() => run(async () => download(fileOf(key.pubkey), await call<string>('key.sealed', { pubkey: key.pubkey })))}>Save copy</button>}
+			{key.damaged ? <span class="state bad">{t('keys.damaged')}</span> : <button type="button" class="btn sm" aria-label={t('forgot.save-of', { name: key.name })} onClick={() => run(async () => download(fileOf(key.pubkey), await call<string>('key.sealed', { pubkey: key.pubkey })))}>{t('forgot.save')}</button>}
 		</li>)}</ul>
-		<p class="hint">These copies open only with the forgotten password. Save them in case you remember it one day.</p>
-		<div class="note danger"><p>Starting again erases {keys.length == 1 ? 'this key' : `these ${keys.length} keys`} and what sites may do from this browser. A key without another copy is lost for good, with its followers and its name.</p></div>
-		<label class="choice"><input type="checkbox" checked={sure} onChange={event => setSure(event.currentTarget.checked)} /><span class="grow">I have my keys somewhere else, or I accept losing them</span></label>
+		<p class="hint">{t('forgot.copies')}</p>
+		<div class="note danger"><p>{t('forgot.warning', { n: keys.length })}</p></div>
+		<label class="choice"><input type="checkbox" checked={sure} onChange={event => setSure(event.currentTarget.checked)} /><span class="grow">{t('forgot.sure')}</span></label>
 		<Problem text={error} />
-		<div class="actions"><button type="button" class="btn wide" onClick={onCancel}>Go back</button><button type="button" class="btn risky wide" disabled={!sure || busy} onClick={() => run(async () => { await call('erase', { sure }); onDone(); })}>Erase and start again</button></div>
+		<div class="actions"><button type="button" class="btn wide" onClick={onCancel}>{t('back')}</button><button type="button" class="btn risky wide" disabled={!sure || busy} onClick={() => run(async () => { await call('erase', { sure }); onDone(); })}>{t('forgot.erase')}</button></div>
 	</div>;
 };
 
@@ -98,7 +104,7 @@ const SaveCopy = ({ item, onDone, onCancel }: { item: KeyInfo; onDone: (text: st
 	const submit = (event: Event): void => {
 		event.preventDefault();
 		run(async () => {
-			if (another && filePassword != again) throw new Error('The two passwords for the file are not the same.');
+			if (another && filePassword != again) throw new Error(t('error.not-same-file'));
 			const text = await call<string>('key.export', { pubkey: item.pubkey, password, filePassword: another ? filePassword : password });
 			download(file, text);
 			setSaved(true);
@@ -106,24 +112,24 @@ const SaveCopy = ({ item, onDone, onCancel }: { item: KeyInfo; onDone: (text: st
 	};
 	// The browser doesn't tell whether the file was kept, so the person says it.
 	if (saved) return <div class="stack">
-		<div class="tight"><h1>Did you keep the file?</h1><p class="hint">It goes to your browser's downloads folder as <span class="mono nowrap">{file}</span></p></div>
+		<div class="tight"><h1>{t('keys.kept')}</h1><p class="hint"><Rich k="keys.kept.hint" file={<span class="mono nowrap">{file}</span>} /></p></div>
 		<Problem text={error} />
-		<div class="actions"><button type="button" class="btn wide" onClick={() => onDone('The copy was not kept. Save it again when you can.')}>No</button><button type="button" class="btn primary wide" disabled={busy} onClick={() => run(async () => { await call('key.saved', { pubkey: item.pubkey }); onDone(`Saved as ${file}. Keep it where you will find it.`); })}>Yes, I have it</button></div>
+		<div class="actions"><button type="button" class="btn wide" onClick={() => onDone(t('keys.kept.no.said'))}>{t('keys.kept.no')}</button><button type="button" class="btn primary wide" disabled={busy} onClick={() => run(async () => { await call('key.saved', { pubkey: item.pubkey }); onDone(t('keys.kept.yes.said', { file })); })}>{t('keys.kept.yes')}</button></div>
 	</div>;
 	return <form class="stack" onSubmit={submit}>
-		<div class="tight"><h1>Save a copy of {item.name}</h1><p class="hint">A protected file (ncryptsec). Any Nostr app that reads that format can open it.</p></div>
-		<Field label="Your password" value={password} onInput={setPassword} secret focus hint="The one you unlock with." />
+		<Title text={t('keys.saving', { name: item.name })} back={onCancel}><p class="hint">{t('keys.saving.hint')}</p></Title>
+		<Field label={t('your-password')} value={password} onInput={setPassword} secret focus hint={t('unlock-with')} />
 		<fieldset class="choices">
-			<legend>Protect the file with</legend>
-			<label class="choice"><input type="radio" name="file-password" checked={!another} onChange={() => choose(false)} /><span class="grow"><span>This same password</span><span class="hint">One thing to remember. Whoever finds the file and guesses it has the key.</span></span></label>
-			<label class="choice"><input type="radio" name="file-password" checked={another} onChange={() => choose(true)} /><span class="grow"><span>Another password</span><span class="hint">Safer if the file goes to a cloud or to another person.</span></span></label>
+			<legend>{t('keys.protect')}</legend>
+			<label class="choice"><input type="radio" name="file-password" checked={!another} onChange={() => choose(false)} /><span class="grow"><span>{t('keys.protect.same')}</span><span class="hint">{t('keys.protect.same.hint')}</span></span></label>
+			<label class="choice"><input type="radio" name="file-password" checked={another} onChange={() => choose(true)} /><span class="grow"><span>{t('keys.protect.other')}</span><span class="hint">{t('keys.protect.other.hint')}</span></span></label>
 		</fieldset>
-		{another && <Field label="Password for the file" value={filePassword} onInput={setFilePassword} secret fresh hint={`${MIN} characters or more. Without it the file is useless.`} />}
-		{another && <Field label="Repeat the password for the file" value={again} onInput={setAgain} secret fresh />}
-		<p class="hint">The file goes to your browser's downloads folder as <span class="mono nowrap">{file}</span></p>
+		{another && <Field label={t('keys.file-password')} value={filePassword} onInput={setFilePassword} secret fresh hint={t('keys.file-password.hint', { n: MIN })} />}
+		{another && <Field label={t('keys.file-repeat')} value={again} onInput={setAgain} secret fresh />}
+		<p class="hint"><Rich k="keys.file" file={<span class="mono nowrap">{file}</span>} /></p>
 		<div class="dock">
 			<Problem text={error} />
-			<div class="actions"><button type="button" class="btn" onClick={onCancel}>Cancel</button><button class="btn primary wide" disabled={busy || !password || another && !filePassword}>{busy ? 'Encrypting…' : 'Save the file'}</button></div>
+			<div class="actions"><button type="button" class="btn" onClick={onCancel}>{t('cancel')}</button><button class="btn primary wide" disabled={busy || !password || another && !filePassword}>{t(busy ? 'keys.encrypting' : 'keys.file.do')}</button></div>
 		</div>
 	</form>;
 };
@@ -138,15 +144,15 @@ const Reveal = ({ item, onDone }: { item: KeyInfo; onDone: () => void }) => {
 		return () => clearTimeout(timer);
 	}, [secret]);
 	if (secret) return <div class="stack">
-		<div class="tight"><h1>Private key of {item.name}</h1><p class="hint">Whoever has it is you, forever. It is hidden again in one minute.</p></div>
+		<div class="tight"><h1>{t('keys.shown', { name: item.name })}</h1><p class="hint">{t('keys.shown.hint')}</p></div>
 		<div class="quote mono">{secret}</div>
-		<div class="actions"><CopyButton text={secret} label="Copy the private key" /><button type="button" class="btn sm" onClick={onDone}>Hide</button></div>
+		<div class="actions"><CopyButton text={secret} label={t('keys.shown.copy')} /><button type="button" class="btn sm" onClick={onDone}>{t('hide')}</button></div>
 	</div>;
 	return <form class="stack" onSubmit={event => { event.preventDefault(); run(async () => { setSecret(await call<string>('key.reveal', { pubkey: item.pubkey, password })); setPassword(''); }); }}>
-		<div class="tight"><h1>Show the private key of {item.name}</h1><p class="hint">No site or person needs it to help you. A protected copy is safer to keep.</p></div>
-		<Field label="Your password" value={password} onInput={setPassword} secret focus />
+		<div class="tight"><h1>{t('keys.showing', { name: item.name })}</h1><p class="hint">{t('keys.showing.hint')}</p></div>
+		<Field label={t('your-password')} value={password} onInput={setPassword} secret focus />
 		<Problem text={error} />
-		<div class="actions"><button type="button" class="btn" onClick={onDone}>Cancel</button><button class="btn primary wide" disabled={busy || !password}>{busy ? 'Checking…' : 'Show it'}</button></div>
+		<div class="actions"><button type="button" class="btn" onClick={onDone}>{t('cancel')}</button><button class="btn primary wide" disabled={busy || !password}>{t(busy ? 'keys.checking' : 'keys.show.do')}</button></div>
 	</form>;
 };
 
@@ -154,11 +160,11 @@ const Remove = ({ item, onDone, onCancel }: { item: KeyInfo; onDone: () => void;
 	const [sure, setSure] = useState(false);
 	const { busy, error, run } = useTask();
 	return <form class="stack" onSubmit={event => { event.preventDefault(); run(async () => { await call('key.remove', { pubkey: item.pubkey }); onDone(); }); }}>
-		<div class="tight"><h1>Remove {item.name} from this browser</h1><p class="mono">{shortNpub(item.pubkey)}</p></div>
-		<div class="note danger"><p>{item.backedUp ? 'Without the copy you saved and its password, this key can\'t be recovered.' : 'This key has no backup. Once removed, nobody can recover it.'}</p></div>
-		<label class="check"><input type="checkbox" checked={sure} onChange={event => setSure(event.currentTarget.checked)} /><span>I have this key somewhere else, or I don't need it any more</span></label>
+		<div class="tight"><h1>{t('keys.removing', { name: item.name })}</h1><p class="mono">{shortNpub(item.pubkey)}</p></div>
+		<div class="note danger"><p>{t(item.backedUp ? 'keys.remove.saved' : 'keys.remove.unsaved')}</p></div>
+		<label class="check"><input type="checkbox" checked={sure} onChange={event => setSure(event.currentTarget.checked)} /><span>{t('keys.remove.sure')}</span></label>
 		<Problem text={error} />
-		<div class="actions"><button type="button" class="btn wide" onClick={onCancel}>Keep it</button><button class="btn risky wide" disabled={!sure || busy}>Remove it</button></div>
+		<div class="actions"><button type="button" class="btn wide" onClick={onCancel}>{t('keys.remove.keep')}</button><button class="btn risky wide" disabled={!sure || busy}>{t('keys.remove.do')}</button></div>
 	</form>;
 };
 
@@ -166,16 +172,16 @@ const Rename = ({ item, onDone, onCancel }: { item: KeyInfo; onDone: () => void;
 	const [name, setName] = useState(item.name);
 	const { busy, error, run } = useTask();
 	return <form class="stack" onSubmit={event => { event.preventDefault(); run(async () => { await call('key.rename', { pubkey: item.pubkey, name }); onDone(); }); }}>
-		<h1>Rename {item.name}</h1>
-		<Field label="Name for this key" value={name} onInput={setName} focus hint="Only you see it. Your profile stays the same." />
+		<h1>{t('keys.renaming', { name: item.name })}</h1>
+		<Field label={t('keys.name')} value={name} onInput={setName} focus hint={t('keys.rename.hint')} />
 		<Problem text={error} />
-		<div class="actions"><button type="button" class="btn" onClick={onCancel}>Cancel</button><button class="btn primary wide" disabled={busy || !name.trim()}>Save the name</button></div>
+		<div class="actions"><button type="button" class="btn" onClick={onCancel}>{t('cancel')}</button><button class="btn primary wide" disabled={busy || !name.trim()}>{t('keys.rename.do')}</button></div>
 	</form>;
 };
 
-const KeysTab = ({ state, reload, add }: { state: AppState; reload: () => Promise<void>; add: () => void }) => {
+const KeysTab = ({ state, reload, add, back, saving }: { state: AppState; reload: () => Promise<void>; add: () => void; back: () => void; saving?: boolean }) => {
 	const [chosen, setChosen] = useState(state.active);
-	const [doing, setDoing] = useState<'' | 'save' | 'show' | 'remove' | 'rename'>('');
+	const [doing, setDoing] = useState<'' | 'save' | 'show' | 'remove' | 'rename'>(saving ? 'save' : '');
 	const [said, setSaid] = useState('');
 	const item = state.keys.find(k => k.pubkey == chosen) || state.keys[0];
 	const done = async (text = ''): Promise<void> => { await reload(); setDoing(''); setSaid(text); };
@@ -185,27 +191,28 @@ const KeysTab = ({ state, reload, add }: { state: AppState; reload: () => Promis
 	if (doing == 'remove') return <Remove item={item} onDone={() => done()} onCancel={cancel} />;
 	if (doing == 'rename') return <Rename item={item} onDone={() => done()} onCancel={cancel} />;
 	return <>
+		<Title text={t('keys.title')} back={back} />
 		<ul>{state.keys.map(key => <li key={key.pubkey}><button type="button" class="row" aria-pressed={key.pubkey == item.pubkey} onClick={() => { setChosen(key.pubkey); setSaid(''); }}>
-			<Avatar name={key.name} small />
-			<span class="grow"><span>{key.name} {key.pubkey == state.active && <span class="chip">In use</span>}</span><span class="mono">{shortNpub(key.pubkey)}</span></span>
-			<span class={`state ${key.damaged ? 'bad' : key.backedUp ? 'ok' : 'warn'}`}>{key.damaged ? 'Damaged' : key.backedUp ? 'Backed up' : 'No backup'}</span>
+			<Avatar name={key.name} picture={key.picture} color={key.color} small />
+			<span class="grow"><span>{key.name} {key.pubkey == state.active && <span class="chip">{t('keys.in-use')}</span>}</span><span class="mono">{shortNpub(key.pubkey)}</span></span>
+			<span class={`state ${key.damaged ? 'bad' : key.backedUp ? 'ok' : 'warn'}`}>{t(key.damaged ? 'keys.damaged' : key.backedUp ? 'keys.backed-up' : 'keys.no-backup')}</span>
 		</button></li>)}</ul>
 		<div role="status">{said && <div class="note done"><p>{said}</p></div>}</div>
-		{item.damaged && <div class="note danger"><p>The stored copy of {item.name} is damaged and can't be opened. Remove it, and import the key again from the copy you saved.</p></div>}
+		{item.damaged && <div class="note danger"><p>{t('keys.damaged.hint', { name: item.name })}</p></div>}
 		<div class="tight">
 			<h2>{item.name}</h2>
 			<div class="actions">
-				{item.pubkey != state.active && <button type="button" class="btn sm" onClick={async () => { await call('key.use', { pubkey: item.pubkey }); await reload(); }}>Use this key</button>}
-				<button type="button" class="btn sm" onClick={() => setDoing('rename')}>Rename</button>
-				{!item.backedUp && !item.damaged && <button type="button" class="btn sm" onClick={async () => { await call('key.saved', { pubkey: item.pubkey }); await reload(); }}>I have a copy</button>}
-				<button type="button" class="btn sm" onClick={() => setDoing('show')}>Show the private key</button>
-				<button type="button" class="btn sm risky" onClick={() => setDoing('remove')}>Remove</button>
+				{item.pubkey != state.active && <button type="button" class="btn sm" onClick={async () => { await call('key.use', { pubkey: item.pubkey }); await reload(); }}>{t('keys.use')}</button>}
+				<button type="button" class="btn sm" onClick={() => setDoing('rename')}>{t('keys.rename')}</button>
+				{!item.backedUp && !item.damaged && <button type="button" class="btn sm" onClick={async () => { await call('key.saved', { pubkey: item.pubkey }); await reload(); }}>{t('keys.have-copy')}</button>}
+				<button type="button" class="btn sm" onClick={() => setDoing('show')}>{t('keys.show')}</button>
+				<button type="button" class="btn sm risky" onClick={() => setDoing('remove')}>{t('remove')}</button>
 			</div>
-			<p class="hint">Showing it asks for your password again.</p>
+			<p class="hint">{t('keys.show.hint')}</p>
 		</div>
-		<div class="actions"><button type="button" class="btn primary wide" onClick={() => setDoing('save')}>Save a protected copy</button><button type="button" class="btn" onClick={add}>Add a key</button></div>
-		<p class="hint">The copy is a protected file (ncryptsec). Any Nostr app that reads that format can open it.</p>
+		<div class="actions"><button type="button" class="btn primary wide" onClick={() => setDoing('save')}>{t('keys.save')}</button><button type="button" class="btn" onClick={add}>{t('keys.add')}</button></div>
+		<p class="hint">{t('keys.save.hint')}</p>
 	</>;
 };
 
-export { Forgot, KeyForm, KeysTab };
+export { CopyButton, Forgot, KeyForm, KeysTab };

@@ -14,6 +14,7 @@ for (const target of ['chromium', 'firefox']) {
 		outdir: out, bundle: true, format: 'iife', target: ['chrome116', 'firefox128'], jsx: 'automatic', jsxImportSource: 'preact', external: ['icons/*'], charset: 'utf8', legalComments: 'inline', logLevel: 'warning',
 	});
 	await cp('static/icons', `${out}/icons`, { recursive: true });
+	await cp('static/_locales', `${out}/_locales`, { recursive: true });
 	for (const page of ['popup.html', 'prompt.html']) await cp(`src/ui/${page}`, `${out}/${page}`);
 	await writeFile(`${out}/manifest.json`, `${JSON.stringify(manifest(target, version), null, '\t')}\n`);
 	console.log(`${out} ${version}`);

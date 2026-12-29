@@ -86,9 +86,9 @@ test('locked, no key can be added or removed', async () => {
 });
 
 test('settings are checked', async () => {
-	await expect(saveSettings(0, ['wss://a.example', 'wss://b.example'])).rejects.toThrow();
-	await expect(saveSettings(15, ['wss://a.example', 'https://b.example'])).rejects.toThrow('two relays');
-	expect((await saveSettings(5, ['wss://a.example/', 'wss://b.example'])).relays).toEqual(['wss://a.example', 'wss://b.example']);
+	await expect(saveSettings({ lockMinutes: 0, relays: ['wss://a.example', 'wss://b.example'] })).rejects.toThrow();
+	await expect(saveSettings({ lockMinutes: 15, relays: ['wss://a.example', 'https://b.example'] })).rejects.toThrow('two relays');
+	expect((await saveSettings({ lockMinutes: 5, relays: ['wss://a.example/', 'wss://b.example'] })).relays).toEqual(['wss://a.example', 'wss://b.example']);
 });
 
 test('a key in hex', async () => {
@@ -139,7 +139,7 @@ test('the key, the one in use and the permissions go in one write', async () => 
 	const set = vi.spyOn(chrome.storage.local, 'set');
 	await vault.remove(await read('active'));
 	expect(set).toHaveBeenCalledTimes(1);
-	expect(set).toHaveBeenCalledWith({ keys: [], active: '', grants: [] });
+	expect(set).toHaveBeenCalledWith({ keys: [], active: '', grants: [], sites: {}, log: {}, faces: {} });
 	set.mockRestore();
 });
 

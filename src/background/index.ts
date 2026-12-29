@@ -1,7 +1,8 @@
 import { isOwnPage } from '../shared/validate';
+import { t } from '../shared/i18n';
 import { api } from './api';
 import { internal } from './internal';
-import { pagePort, promptPort, windowClosed, windowMoved } from './requests';
+import { ownPopup, pagePort, promptPort, windowClosed, windowMoved } from './requests';
 import { ALARM, isLocked, lock, onLock, session } from './vault';
 
 const ownPage = (sender?: chrome.runtime.MessageSender): boolean => isOwnPage(sender, api.runtime.id, api.runtime.getURL(''));
@@ -19,9 +20,12 @@ api.runtime.onConnect.addListener(port => {
 
 api.runtime.onMessage.addListener((message, sender, reply) => {
 	if (!ownPage(sender)) return false;
-	internal(message).then(data => reply({ data }), error => reply({ error: error instanceof Error ? error.message : 'Something went wrong.' }));
+	internal(message).then(data => reply({ data }), error => reply({ error: error instanceof Error ? error.message : t('error') }));
 	return true;
 });
+
+// A background that was stopped could have left the popup of a request in place of its own.
+ownPopup();
 
 // Reading the session closes it when its time has passed.
 api.alarms.onAlarm.addListener(alarm => { if (alarm.name == ALARM) session(); });

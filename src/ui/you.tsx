@@ -1,0 +1,75 @@
+import { useEffect, useState } from 'preact/hooks';
+import { t, type Key } from '../shared/i18n';
+import { npub } from '../shared/text';
+import type { AddressState, AppState, Identity, KeyInfo } from '../shared/types';
+import { CopyButton } from './keys';
+import { Avatar, Problem, call, hostOf, useTask } from './parts';
+
+const ADDRESS: Record<AddressState, [string, Key]> = {
+	yes: ['ok', 'you.address.yes'],
+	no: ['bad', 'you.address.no'],
+	unknown: ['warn', 'you.address.unknown'],
+};
+
+/** The key in use, as others see it, and the other ones. */
+const YouTab = ({ state, active, reload, go }: { state: AppState; active: KeyInfo; reload: () => Promise<void>; go: (page: 'keys' | 'save' | 'relays' | 'servers') => void }) => {
+	const [identity, setIdentity] = useState<Identity | null>(null);
+	const [address, setAddress] = useState<AddressState | null>(null);
+	const { error, run } = useTask();
+	const use = useTask();
+	const others = state.keys.filter(key => key.pubkey != active.pubkey);
+	useEffect(() => {
+		run(async () => {
+			const found = await call<Identity>('identity');
+			setIdentity(found);
+			if (found.picture != active.picture) reload();
+			if (found.address) setAddress(await call<AddressState>('address', { address: found.address }));
+		});
+	}, []);
+
+	const full = npub(active.pubkey);
+	const name = identity?.name || active.name;
+	const relays = identity?.relays || [];
+	const writes = relays.filter(r => r.write).length;
+	const inbox = relays.filter(r => r.inbox).length;
+	const servers = identity?.servers || [];
+	const missing = identity && !identity.sure ? t('you.not-enough') : '';
+	return <>
+		<div class="id">
+			<Avatar name={name} picture={identity?.picture ?? active.picture} color={active.color} />
+			<div>
+				<h1>{name}</h1>
+				{!identity && !error && <span class="hint" role="status">{t('you.reading')}</span>}
+				{identity && (identity.address ? <span>{identity.address}</span> : <span class="hint">{identity.versions[0] ? t('you.no-address') : missing || t('you.no-profile')}</span>)}
+				{identity?.address && (address ? <span class={`state ${ADDRESS[address][0]}`}>{t(ADDRESS[address][1])}</span> : <span class="state idle">{t('you.address.asking')}</span>)}
+			</div>
+		</div>
+		<div class="row flush"><div class="grow"><span class="hint">{t('you.public-key')}</span><span class="mono">{`${full.slice(0, 20)}…${full.slice(-10)}`}</span></div><CopyButton text={full} label={t('you.public-key.copy')} /></div>
+		<Problem text={error} />
+		{identity && <div>
+			<div class="row">
+				<div class="grow"><span>{relays.length ? t('relays-n', { n: relays.length }) : t('you.no-relays')}</span><span class="hint">{relays.length ? t('you.relays', { write: writes, inbox }) : missing || t('you.no-relays.hint')}</span></div>
+				{identity.ownAsked > 0 && <span class={`state ${identity.ownAnswered == identity.ownAsked ? 'ok' : 'warn'}`}>{identity.ownAnswered == identity.ownAsked ? t(identity.ownAsked == 1 ? 'you.answers' : 'you.all-answer') : t('you.some-answer', { n: identity.ownAnswered, all: identity.ownAsked })}</span>}
+				<button type="button" class="btn sm" aria-label={t('you.edit-relays')} onClick={() => go('relays')}>{t('edit')}</button>
+			</div>
+			<div class="row">
+				<div class="grow"><span>{servers.length ? t('servers-n', { n: servers.length }) : t('you.no-servers')}</span><span class="hint">{servers.length ? t('you.servers', { host: hostOf(servers[0]) }) : missing || t('you.no-servers.hint')}</span></div>
+				<button type="button" class="btn sm" aria-label={t('you.edit-servers')} onClick={() => go('servers')}>{t('edit')}</button>
+			</div>
+		</div>}
+		<div class="row"><div class="grow"><span>{t('you.private-key')}</span><span class={active.backedUp ? 'hint' : 'state warn'}>{t(active.backedUp ? 'you.saved' : 'you.not-saved')}</span></div><button type="button" class="btn sm" onClick={() => go('save')}>{t('you.save')}</button></div>
+		{others.length > 0 && <section>
+			<h2 class="small">{t('you.others')}</h2>
+			<ul>{others.map(key => <li class="row" key={key.pubkey}>
+				<Avatar name={key.name} picture={key.picture} color={key.color} small />
+				<span class="grow">{key.name}</span>
+				<button type="button" class="btn sm" aria-label={t('you.use-named', { name: key.name })} onClick={() => use.run(async () => { await call('key.use', { pubkey: key.pubkey }); await reload(); })}>{t('you.use')}</button>
+			</li>)}</ul>
+			<Problem text={use.error} />
+			<p class="hint">{t('you.use.hint')}</p>
+		</section>}
+		<button type="button" class="btn start" onClick={() => go('keys')}>{t('you.manage')}</button>
+	</>;
+};
+
+export { YouTab };

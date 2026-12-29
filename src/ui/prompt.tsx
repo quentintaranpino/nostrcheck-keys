@@ -22,6 +22,9 @@ const port = api.runtime.connect({ name: 'prompt' });
 port.onDisconnect.addListener(() => window.close());
 setInterval(() => { try { port.postMessage({ ping: true }); } catch { window.close(); } }, 20000);
 
+/** What to do the next time the site asks for the same. */
+type Next = 'ask' | 'one' | 'all';
+
 const Asker = ({ request, grave }: { request: PromptRequest; grave?: boolean }) => <Band color={request.color} grave={grave} name={request.as} picture={request.picture} origin={request.origin} text={t('ask.as', { name: request.as })} hint={shortNpub(request.pubkey)} />;
 
 const graveTitle = (kind: number, { before, after, removed }: Extract<Compare, { state: 'ready' }>['diff']): string => kind == 3 ? after ? t('grave.follows.some', { n: removed }) : t('grave.follows.all') : after || !before || kind == 0 ? '' : t('grave.empty');
@@ -30,7 +33,10 @@ const Request = ({ request, waiting }: { request: PromptRequest; waiting: number
 	const { id, origin, call, compare, otherKey } = request;
 	const [full, setFull] = useState(false);
 	const [seconds, setSeconds] = useState((call.method.endsWith('decrypt') ? 7 : 30) * 86400);
-	const [all, setAll] = useState(!request.canRemember);
+	const blocked = otherKey || !!compare && compare.state != 'ready';
+	const keeps = (request.canRemember || request.canAll) && !blocked;
+	// To see the public key, going on allowing it is what is usual.
+	const [next, setNext] = useState<Next>(call.method != 'getPublicKey' && call.method != 'getRelays' ? 'ask' : request.canRemember ? 'one' : request.canAll ? 'all' : 'ask');
 	const [ready, setReady] = useState(false);
 	const heading = useRef<HTMLHeadingElement>(null);
 	useEffect(() => { heading.current?.focus(); }, []);
@@ -39,20 +45,21 @@ const Request = ({ request, waiting }: { request: PromptRequest; waiting: number
 		const timer = setTimeout(() => setReady(true), PAUSE);
 		return () => clearTimeout(timer);
 	// The line about what waits moves the answers when it comes or goes, so the pause begins again.
-	}, [compare?.state, waiting > 1]);
+	// And so does the button that starts, or stops, saying that it is remembered.
+	}, [compare?.state, waiting > 1, next == 'ask']);
 
 	const { title, hint, facts, body, warnings } = useMemo(() => describe(call, origin, Math.floor(Date.now() / 1000)), [id]);
 	const url = new URL(origin);
 	const isLocal = ['localhost', '127.0.0.1'].includes(url.hostname);
 	const event = call.method == 'signEvent' ? call.event : null;
-	const answer = (how: string, time = 0): void => port.postMessage({ id, answer: how, seconds: time, all: time > 0 && all });
-	const blocked = otherKey || !!compare && compare.state != 'ready';
+	const answer = (how: string): void => port.postMessage({ id, answer: how, seconds: how == 'allow' && keep ? seconds : 0, all: how == 'allow' && keep && next == 'all' });
 	const diff = compare?.state == 'ready' ? compare.diff : null;
 	const grave = !!event && !!diff && isGrave(event.kind, diff);
-	const keeps = (request.canRemember || request.canAll) && !blocked;
-	// To see the public key, going on allowing it is what is usual.
-	const mainKeep = keeps && (call.method == 'getPublicKey' || call.method == 'getRelays');
-	const allow = t(event ? grave ? 'ask.sign-anyway' : 'ask.sign-once' : keeps ? 'ask.allow-once' : 'ask.allow');
+	const keep = keeps && next != 'ask';
+	const allow = t(event ? grave ? 'ask.sign-anyway' : keep ? 'ask.sign-keep' : 'ask.sign-once' : keep ? 'ask.allow-keep' : keeps ? 'ask.allow-once' : 'ask.allow');
+	const nexts: [Next, string][] = [['ask', t('ask.every')]];
+	if (request.canRemember) nexts.push(['one', event ? t('ask.free.sign', { what: lower(kindName(event.kind)) }) : t(call.method.endsWith('encrypt') ? 'ask.free.encrypt' : call.method.endsWith('decrypt') ? 'ask.free.decrypt' : 'ask.free.key')]);
+	if (request.canAll) nexts.push(['all', t('ask.free.all')]);
 	const main = `btn key c${request.color || 0} wide`;
 	return <>
 		<Asker request={request} grave={grave} />
@@ -81,21 +88,16 @@ const Request = ({ request, waiting }: { request: PromptRequest; waiting: number
 			{event && full && <Long text={plain(JSON.stringify({ ...event, pubkey: request.pubkey }, null, 2), Infinity)} step={100000} code />}
 		</main>
 		<footer class="foot">
-			{keeps && <div class="field">
-				<label class="unseen" for="scope">{t('ask.free')}</label>
-				<select id="scope" value={all ? 'all' : 'one'} onChange={e => setAll(e.currentTarget.value == 'all')}>
-					{request.canRemember && <option value="one">{event ? t('ask.free.sign', { what: lower(kindName(event.kind)) }) : t(call.method.endsWith('encrypt') ? 'ask.free.encrypt' : call.method.endsWith('decrypt') ? 'ask.free.decrypt' : 'ask.free.key')}</option>}
-					{request.canAll && <option value="all">{t('ask.free.all')}</option>}
-				</select>
-				{all && <p class="hint">{t('ask.free.all.hint')}</p>}
-				<label class="unseen" for="remember">{t('ask.time')}</label>
-				<div class="keep"><button type="button" class={mainKeep ? main : 'btn wide'} disabled={!ready} onClick={() => answer('allow', seconds)}>{t(all ? 'ask.keep-all' : event ? 'ask.keep' : 'ask.allow')}</button><select id="remember" value={seconds} onChange={e => setSeconds(Number(e.currentTarget.value))}>{TIMES.map(([value, text]) => <option value={value} key={value}>{t(text)}</option>)}</select></div>
-			</div>}
+			{keeps && <fieldset class="choices next">
+				<legend>{t('ask.free')}</legend>
+				{nexts.map(([value, text]) => <label class="check" key={value}><input type="radio" name="next" checked={next == value} onChange={() => setNext(value)} /><span>{text}{value == 'all' && next == 'all' && <span class="hint">{t('ask.free.all.hint')}</span>}</span></label>)}
+				{keep && <><label class="unseen" for="remember">{t('ask.time')}</label><select id="remember" value={seconds} onChange={e => setSeconds(Number(e.currentTarget.value))}>{TIMES.map(([value, text]) => <option value={value} key={value}>{t(text)}</option>)}</select></>}
+			</fieldset>}
 			{event && !keeps && !compare && !blocked && <p class="hint">{t('ask.always')}</p>}
 			<div class="actions">
 				{grave && !blocked && <button type="button" class="btn risky wide" disabled={!ready} onClick={() => answer('allow')}>{allow}</button>}
 				<button type="button" class={`btn wide${grave ? ' primary' : ''}`} onClick={() => answer('reject')}>{t('ask.reject')}</button>
-				{!grave && !blocked && <button type="button" class={mainKeep ? 'btn wide' : main} disabled={!ready} onClick={() => answer('allow')}>{allow}</button>}
+				{!grave && !blocked && <button type="button" class={main} disabled={!ready} onClick={() => answer('allow')}>{allow}</button>}
 			</div>
 			{waiting > 1 && <div class="actions spread"><span class="hint">{t('ask.waiting', { n: waiting - 1 })}</span>{request.sameSite > 1 && <button type="button" class="btn sm" onClick={() => answer('stop')}>{t('ask.reject-all')}</button>}</div>}
 		</footer>

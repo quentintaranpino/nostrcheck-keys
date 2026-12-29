@@ -25,7 +25,8 @@ interface LogEntry { at: number; origin: string; what: 'sign' | 'encrypt' | 'dec
 type SignedEntry = LogEntry & { pubkey: string };
 /** `chosen` is when the person picked a key for this site. Otherwise it gets the main one. */
 interface SiteView { origin: string; pubkey: string; chosen: boolean; knows: boolean; grants: Grant[]; signed: SignedEntry[] }
-interface SiteRow { origin: string; pubkey: string; free: number; sees: boolean; last: number }
+/** `free` is what it does without asking. */
+interface SiteRow { origin: string; pubkey: string; free: string[]; sees: boolean; last: number }
 
 interface DiffItem { sign: '+' | '-' | '~'; label: string; detail: string }
 /** `part` is what the content is called, `moved` is another order of file servers, `same` is not a letter of difference. */

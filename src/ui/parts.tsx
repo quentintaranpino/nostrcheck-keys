@@ -98,10 +98,12 @@ const Band = ({ color, grave, name, picture, origin, icon, title, text, hint, ch
 	<SiteMark origin={origin} icon={icon} />
 	<div class="tight">
 		{title ? <h1 class="site">{hostOf(origin)}</h1> : <span class="site host">{hostOf(origin)}</span>}
-		<p class="as" title={hint}><Avatar name={name} picture={picture} color={color} small /><span>{text}</span></p>
+		<p class="as" title={hint}><Avatar name={name} picture={picture} color={color} small /><span>{text}</span>{children}</p>
 	</div>
-	{children}
 </div>;
+
+/** The way back over a page that has no title of its own: an arrow and where it goes. */
+const Back = ({ to, back }: { to: string; back: () => void }) => <button type="button" class="crumb" onClick={back}><Icon name="back" />{to}</button>;
 
 /** The picture, or the first letter while there is none or if it doesn't load. */
 const Avatar = ({ name, picture, small, color }: { name: string; picture?: string; small?: boolean; color?: number }) => {
@@ -211,4 +213,4 @@ const Long = ({ text, step, code }: { text: string; step: number; code?: boolean
 /** Back to where the person came from, with the name of the page. */
 const Title = ({ text, back, children }: { text: string; back: () => void; children?: ComponentChildren }) => <div class="title"><button type="button" class="btn plain" aria-label={t('back')} onClick={back}><Icon name="back" /></button><div class="tight"><h1>{text}</h1>{children}</div></div>;
 
-export { sameVersion, Avatar, Band, Banner, Changes, Doubt, Field, Icon, fitPopup, Long, Problem, Rich, SiteMark, Title, Top, Unlock, hostOf, number, api, call, useDrop, useTask };
+export { sameVersion, Avatar, Back, Band, Banner, Changes, Doubt, Field, Icon, fitPopup, Long, Problem, Rich, SiteMark, Title, Top, Unlock, hostOf, number, api, call, useDrop, useTask };

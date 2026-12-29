@@ -14,6 +14,8 @@ const originOf = (value: unknown): string => {
 	throw new Error(t('error.site'));
 };
 
+const without = (sites: Record<string, string>, origin: string): Record<string, string> => Object.fromEntries(Object.entries(sites).filter(([name]) => name != origin));
+
 /** The key chosen for this site, or the main one. */
 const keyFor = async (origin: string): Promise<string> => {
 	const chosen = (await read('sites'))[origin];
@@ -32,19 +34,21 @@ const view = async (input: unknown): Promise<SiteView> => {
 const choose = async (input: unknown, pubkey: unknown): Promise<void> => {
 	const origin = originOf(input);
 	const key = await find(pubkey);
-	await change('sites', sites => ({ ...sites, [origin]: key.pubkey }));
+	// The main key again, on a site that never used any: as if nobody had touched it.
+	const { grants, signed } = await view(origin), back = key.pubkey == await read('active') && !grants.length && !signed.length;
+	await change('sites', sites => back ? without(sites, origin) : { ...sites, [origin]: key.pubkey });
 };
 
 const all = async (): Promise<SiteRow[]> => {
 	const grants = await list(), sites = await read('sites'), signed = await history();
 	const origins = [...new Set([...grants.map(grant => grant.origin), ...Object.keys(sites), ...signed.map(entry => entry.origin)])].sort();
-	return Promise.all(origins.map(async origin => ({ origin, pubkey: await keyFor(origin), free: grants.filter(grant => grant.origin == origin && grant.what != 'key').length, sees: grants.some(grant => grant.origin == origin && grant.what == 'key'), last: signed.find(entry => entry.origin == origin)?.at || 0 })));
+	return Promise.all(origins.map(async origin => ({ origin, pubkey: await keyFor(origin), free: grants.filter(grant => grant.origin == origin && grant.what != 'key').map(grant => grant.what), sees: grants.some(grant => grant.origin == origin && grant.what == 'key'), last: signed.find(entry => entry.origin == origin)?.at || 0 })));
 };
 
 const forget = async (input: unknown): Promise<void> => {
 	const origin = originOf(input);
 	await revoke(origin);
-	await change('sites', sites => Object.fromEntries(Object.entries(sites).filter(([name]) => name != origin)));
+	await change('sites', sites => without(sites, origin));
 	await forgetOrigin(origin);
 };
 

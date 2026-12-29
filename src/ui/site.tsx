@@ -3,13 +3,16 @@ import { useEffect, useState } from 'preact/hooks';
 import { hasText, locale, t } from '../shared/i18n';
 import { DAYS, summary, titleOf } from '../shared/log';
 import type { AppState, Grant, SignedEntry, SiteRow, SiteView } from '../shared/types';
-import { Avatar, Band, Icon, Problem, SiteMark, api, call, hostOf, useTask } from './parts';
+import { Avatar, Back, Band, Icon, Problem, SiteMark, api, call, hostOf, useTask } from './parts';
 
 const canOf = (what: string): string => {
 	if (what == 'key' || what == 'encrypt' || what == 'decrypt' || what == 'all') return t(`can.${what}`);
 	const kind = what.slice(5), key = `can.${kind}`;
 	return hasText(key) ? t(key) : t('can.sign', { kind });
 };
+
+/** In the list: the one thing it does without asking, how many, or that it has done nothing yet. */
+const doesOf = ({ free, sees, last }: SiteRow): string => free.length == 1 ? free[0] == 'all' ? t('sites.usual') : canOf(free[0]) : free.length ? t('sites.free', { n: free.length }) : t(sees ? 'sites.sees' : last ? 'sites.asks' : 'sites.unused');
 
 const dayOf = (date: Date): string => date.toDateString();
 const untilOf = (seconds: number): string => {
@@ -26,7 +29,8 @@ const Signed = ({ view, state, icon, back }: { view: SiteView; state: AppState; 
 	const today = dayOf(new Date()), yesterday = dayOf(new Date(Date.now() - 86400000));
 	const dayName = (day: string): string => day == today ? t('log.today') : day == yesterday ? t('log.yesterday') : new Date(day).toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
 	return <>
-		<div class={`band c${key?.color || 0}`}><SiteMark origin={view.origin} icon={icon} /><div class="tight"><h1>{t('log.title')}</h1><p>{t('log.as', { host: hostOf(view.origin), name: key?.name || '' })}</p></div><button type="button" class="btn over" onClick={back}>{t('back')}</button></div>
+		<Back to={hostOf(view.origin)} back={back} />
+		<div class={`band c${key?.color || 0}`}><SiteMark origin={view.origin} icon={icon} /><div class="tight"><h1>{t('log.title')}</h1><p>{t('log.as', { host: hostOf(view.origin), name: key?.name || '' })}</p></div></div>
 		<main class="body">
 			{!view.signed.length && <p>{t('log.none')}</p>}
 			{[...days].map(([day, entries]) => <section key={day}><h2 class="small">{dayName(day)}</h2><ul>{entries.map((entry, i) => {
@@ -74,9 +78,9 @@ const SitePage = ({ origin, state, tab, icon, back }: { origin: string; state: A
 	const stop = (grant: Grant): Promise<void> => run(async () => { await call('sites.revoke', { origin, pubkey: grant.pubkey, what: grant.what }); await load(); });
 	const isWeb = origin.startsWith('https:') || /^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(origin);
 	return <>
+		{back && <Back to={t('tab.sites')} back={back} />}
 		<Band title color={key.color} name={key.name} picture={key.picture} origin={origin} icon={icon} text={t(view.knows ? 'site.knows' : 'site.would', { name: key.name })}>
-			{back ? <button type="button" class="btn over" onClick={back}>{t('back')}</button> : null}
-			{state.keys.length > 1 && <button type="button" class="btn over" onClick={() => setPage('choose')}>{t('site.change')}</button>}
+			{state.keys.length > 1 && <button type="button" class="link" aria-label={t('site.change')} onClick={() => setPage('choose')}>{t('site.change.short')}</button>}
 		</Band>
 		<main class="body">
 			<Problem text={error} />
@@ -111,7 +115,7 @@ const SitesTab = ({ state, open }: { state: AppState; open: (origin: string) => 
 			const key = state.keys.find(k => k.pubkey == row.pubkey);
 			return <li key={row.origin}><button type="button" class="row" onClick={() => open(row.origin)}>
 				<SiteMark origin={row.origin} small />
-				<span class="grow"><span>{hostOf(row.origin)}</span><span class="hint">{row.free ? t('sites.free', { n: row.free }) : t(row.sees ? 'sites.sees' : 'sites.asks')}</span></span>
+				<span class="grow"><span>{hostOf(row.origin)}</span><span class="hint">{doesOf(row)}</span></span>
 				<Avatar name={key?.name || ''} picture={key?.picture} color={key?.color} small />
 				<Icon name="next" />
 			</button></li>;

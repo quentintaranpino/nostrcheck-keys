@@ -1,6 +1,6 @@
 {
 	"name": "nostrcheck-keys",
-	"version": "0.2.5",
+	"version": "0.2.6",
 	"description": "Nostr keys and identity, a browser extension that signs with keys kept on your device.",
 	"private": true,
 	"type": "module",

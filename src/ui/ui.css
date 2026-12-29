@@ -54,6 +54,11 @@ h3 { font-size: var(--text-sm); font-weight: 600; }
 .band p { font-size: var(--text-sm); opacity: 0.92; }
 .band :focus-visible { outline-color: var(--on); }
 .as { display: flex; align-items: center; gap: var(--space-2); }
+.as .link { flex: none; color: inherit; font-size: var(--text-sm); }
+.as .link:hover { color: inherit; text-decoration-thickness: 2px; }
+.crumb { flex: none; display: flex; align-items: center; gap: var(--space-1); min-height: 2.5rem; padding: 0 var(--space-3); border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--text-sm); font-weight: 600; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.crumb:hover { background: var(--surface); }
+.crumb:focus-visible { outline-offset: -2px; }
 .as .av { width: 1.375rem; height: 1.375rem; font-size: var(--text-xs); }
 .mk img { width: 1.75rem; height: 1.75rem; object-fit: contain; }
 .mk.sm img { width: 1.125rem; height: 1.125rem; }
@@ -61,8 +66,6 @@ h3 { font-size: var(--text-sm); font-weight: 600; }
 .mk.sm { width: 1.75rem; height: 1.75rem; font-size: var(--text-sm); border: 1px solid var(--border-subtle); }
 .site { font-family: var(--font-display); font-weight: 700; font-size: 1.25rem; line-height: 1.25; overflow-wrap: anywhere; }
 .prompt .site { font-size: var(--text-md); max-height: 30vh; overflow-y: auto; }
-.btn.over { background: transparent; border-color: color-mix(in oklch, var(--on) 60%, transparent); color: var(--on); }
-.btn.over:hover { background: color-mix(in oklch, var(--on) 14%, transparent); }
 .btn.key { background: var(--key); border-color: var(--key); color: oklch(0.99 0.004 300); font-weight: 600; }
 .btn.key:hover { background: color-mix(in oklch, var(--key) 88%, white); }
 .page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -279,11 +282,13 @@ span.chip { min-height: 0; min-width: 0; margin-left: var(--space-1); border-col
 .prompt .note { font-size: var(--text-sm); padding: var(--space-3); }
 .prompt .top { border-bottom: 0; }
 .foot .actions { flex-wrap: nowrap; }
-.foot .field { position: relative; }
-.foot select { text-overflow: ellipsis; }
-.keep { display: flex; gap: var(--space-2); }
-.keep > * { flex: 1 1 0; min-width: 0; }
+/* What to do the next time: every answer in sight, and the time under the one that needs it. */
+.next .check { align-items: flex-start; }
+.next .check > span { min-width: 0; overflow-wrap: anywhere; }
+.next .check .hint { display: block; }
+.next select { margin-left: 1.625rem; width: calc(100% - 1.625rem); }
 .foot .actions .btn.wide { min-height: 2.75rem; min-width: 0; font-size: var(--text-base); }
+@media (max-width: 339px) { .foot .actions .btn.wide { flex: 1 1 auto; font-size: var(--text-sm); } }
 .facts { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-3); align-items: baseline; }
 .facts dt { color: var(--ink-muted); font-size: var(--text-xs); }
 .facts dd { overflow-wrap: anywhere; }

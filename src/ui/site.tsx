@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { hasText, locale, t } from '../shared/i18n';
 import { DAYS, summary, titleOf } from '../shared/log';
 import type { AppState, Grant, SignedEntry, SiteRow, SiteView } from '../shared/types';
-import { Avatar, Back, Band, Icon, Problem, SiteMark, api, call, hostOf, useTask } from './parts';
+import { Avatar, Back, Band, Field, Icon, Problem, SiteMark, api, call, hostOf, useTask } from './parts';
 
 const canOf = (what: string): string => {
 	if (what == 'key' || what == 'encrypt' || what == 'decrypt' || what == 'all') return t(`can.${what}`);
@@ -105,13 +105,17 @@ const NoSite = () => <main class="body center"><div class="tight"><h1>{t('site.n
 
 const SitesTab = ({ state, open }: { state: AppState; open: (origin: string) => void }) => {
 	const [rows, setRows] = useState<SiteRow[] | null>(null);
+	const [text, setText] = useState('');
+	const shown = rows?.filter(row => hostOf(row.origin).toLowerCase().includes(text.trim().toLowerCase()));
 	const { error, run } = useTask();
 	useEffect(() => { run(async () => { setRows(await call<SiteRow[]>('sites')); }); }, []);
 	return <main class="body">
 		<div class="tight"><h1>{t('sites.title')}</h1><p class="hint">{t('sites.hint')}</p></div>
 		<Problem text={error} />
 		{rows && !rows.length && <p>{t('sites.none')}</p>}
-		<ul>{rows?.map(row => {
+		{rows && rows.length > 1 && <Field label={t('sites.search')} value={text} onInput={setText} />}
+		{rows && rows.length > 0 && !shown?.length && <p role="status">{t('sites.no-match')}</p>}
+		<ul>{shown?.map(row => {
 			const key = state.keys.find(k => k.pubkey == row.pubkey);
 			return <li key={row.origin}><button type="button" class="row" onClick={() => open(row.origin)}>
 				<SiteMark origin={row.origin} small />

@@ -25,8 +25,8 @@ interface LogEntry { at: number; origin: string; what: 'sign' | 'encrypt' | 'dec
 type SignedEntry = LogEntry & { pubkey: string };
 /** `chosen` is when the person picked a key for this site. Otherwise it gets the main one. */
 interface SiteView { origin: string; pubkey: string; chosen: boolean; knows: boolean; grants: Grant[]; signed: SignedEntry[] }
-/** `free` is what it does without asking. */
-interface SiteRow { origin: string; pubkey: string; free: string[]; sees: boolean; last: number }
+/** `free` is what it does without asking, `uses` how many times it used a key in the days that are kept. */
+interface SiteRow { origin: string; pubkey: string; free: string[]; sees: boolean; last: number; uses: number }
 
 interface DiffItem { sign: '+' | '-' | '~'; label: string; detail: string }
 /** `part` is what the content is called, `moved` is another order of file servers, `same` is not a letter of difference. */
@@ -40,8 +40,8 @@ type Compare =
 	| { state: 'failed'; answered: number; asked: number }
 	| { state: 'ready'; heard: Heard; first: boolean; older: boolean; ahead: boolean; diff: Diff };
 
-/** What the signing window shows. */
-interface PromptRequest { id: string; origin: string; call: Call; as: string; picture: string; color: number; pubkey: string; canRemember: boolean; canAll: boolean; otherKey: boolean; compare: Compare | null; sameSite: number }
+/** What the signing window shows. `from` is the name of the key the site had, when it asks for another. `names` is of who the event is for. */
+interface PromptRequest { id: string; origin: string; call: Call; as: string; picture: string; color: number; pubkey: string; canRemember: boolean; canAll: boolean; otherKey: boolean; from: string; names: Record<string, string>; compare: Compare | null; sameSite: number }
 /**
  * `small` is a copy kept here, empty when the place of the picture doesn't let it be read. The banner is kept the same way.
  * `at` is when the relays were asked, `got` when the pictures themselves were downloaded.

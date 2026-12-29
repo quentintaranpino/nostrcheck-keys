@@ -6,15 +6,17 @@ const run = (name: string): Promise<unknown> => import(`../src/content/${name}.t
 const PAGE = 'https://a.example';
 
 /** A page with only what the two scripts use. */
-const openPage = (origin = PAGE) => {
+const openPage = (origin = PAGE, readyState = 'loading') => {
 	const listeners: Record<string, Listener[]> = {};
 	const sent: { id?: string; type?: string; error?: string }[] = [];
 	const page = {
 		origin, location: { origin: PAGE },
 		addEventListener: (name: string, tell: Listener) => { (listeners[name] ??= []).push(tell); },
+		removeEventListener: (name: string, tell: Listener) => { listeners[name] = (listeners[name] || []).filter(one => one != tell); },
 		postMessage: (data: object) => { sent.push(data); },
 	};
 	vi.stubGlobal('window', page);
+	vi.stubGlobal('document', { readyState });
 	return { page, sent, fire: (name: string, data?: object) => listeners[name]?.forEach(tell => tell({ source: page, data })) };
 };
 
@@ -45,4 +47,27 @@ test('a normal page has it', async () => {
 	const { page } = openPage();
 	await run('provider');
 	expect('nostr' in page).toBe(true);
+});
+
+test('after an update the old script steps aside for the one put in the open page', async () => {
+	const connect = vi.fn(() => { throw new Error('Extension context invalidated.'); });
+	vi.stubGlobal('chrome', { runtime: { connect } });
+	const { sent, fire } = openPage();
+	await run('bridge');
+	expect(sent).toEqual([]);
+	fire('message', { type: 'nostrcheck-keys-next', by: 2 });
+	fire('message', { type: 'nostrcheck-keys-ask', id: '1', method: 'getPublicKey' });
+	expect(connect).not.toHaveBeenCalled();
+	expect(sent).toEqual([]);
+});
+
+test('the one put in an open page says that it is there, and stays', async () => {
+	const post = vi.fn();
+	vi.stubGlobal('chrome', { runtime: { connect: () => ({ postMessage: post, disconnect: vi.fn(), onMessage: { addListener: () => undefined }, onDisconnect: { addListener: () => undefined } }) } });
+	const { sent, fire } = openPage(PAGE, 'complete');
+	await run('bridge');
+	expect(sent).toMatchObject([{ type: 'nostrcheck-keys-next' }]);
+	fire('message', sent[0]);
+	fire('message', { type: 'nostrcheck-keys-ask', id: '1', method: 'getPublicKey' });
+	expect(post).toHaveBeenCalled();
 });

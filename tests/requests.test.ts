@@ -179,3 +179,58 @@ test('a site gets the key chosen for it, and what it signs is written down', asy
 	expect(secret.got).toMatchObject([{ result: { pubkey: chosen } }]);
 	expect(await history('https://a.example')).toHaveLength(1);
 });
+
+test('a site that changes of account is asked once, and then goes from one key to the other', async () => {
+	const { allow } = await import('../src/background/grants');
+	const { keyFor } = await import('../src/background/sites');
+	await vault.create('Other', 'a password for tests');
+	const first = await keyFor('https://a.example'), other = (await vault.state()).keys.map(key => key.pubkey).find(key => key != first)!;
+	await allow('https://a.example', first, { method: 'getPublicKey' }, 3600);
+	const site = page(); mod.pagePort(site.port);
+	const event = (pubkey: string) => ({ kind: 1, content: 'x', tags: [], pubkey });
+	site.say({ id: '1', method: 'signEvent', params: [event(other)] });
+	await wait(60);
+	const window = prompt(1); await wait();
+	expect(shown(window)).toMatchObject({ as: 'Test', from: 'Other', otherKey: false });
+	window.say({ id: shown(window)?.id, answer: 'allow', seconds: 3600 });
+	await wait(80);
+	expect(site.got).toMatchObject([{ id: '1', result: { pubkey: other } }]);
+	expect(await keyFor('https://a.example')).toBe(other);
+	site.say({ id: '2', method: 'signEvent', params: [event(other)] });
+	await wait(60);
+	expect(site.got[1]).toMatchObject({ id: '2', result: { pubkey: other } });
+	// Back to the first. It is seen but was not allowed to sign, so it asks, as that key and with nothing to change.
+	site.say({ id: '3', method: 'signEvent', params: [event(first)] });
+	await wait(60);
+	expect(await keyFor('https://a.example')).toBe(first);
+	const again = prompt(2); await wait();
+	expect(shown(again)).toMatchObject({ as: 'Other', from: '' });
+});
+
+test('a key that is not here is asked about and never signed', async () => {
+	const { allow } = await import('../src/background/grants');
+	const { active } = await vault.state();
+	await allow('https://a.example', active, { method: 'getPublicKey' }, 3600);
+	const site = page(); mod.pagePort(site.port);
+	site.say({ id: '1', method: 'signEvent', params: [{ kind: 1, content: 'x', tags: [], pubkey: 'ab'.repeat(32) }] });
+	await wait();
+	const window = prompt(1); await wait();
+	expect(shown(window)).toMatchObject({ otherKey: true });
+	window.say({ id: shown(window)?.id, answer: 'allow', seconds: 0 });
+	await wait(50);
+	expect(site.got).toEqual([]);
+});
+
+test('closing the popup many times leaves what comes next on the icon, and never without an answer', async () => {
+	let popup: ReturnType<typeof inside> | undefined;
+	const action = withAction(async () => { popup = inside(); });
+	const site = page(); mod.pagePort(site.port);
+	for (const id of ['1', '2', '3']) { site.say({ id, method: 'getPublicKey' }); await wait(); popup!.close(); await wait(); }
+	action.openPopup.mockClear();
+	site.say({ id: '4', method: 'getPublicKey' });
+	await wait();
+	expect(action.openPopup).not.toHaveBeenCalled();
+	expect(action.setBadgeText).toHaveBeenLastCalledWith({ text: '4' });
+	expect(action.setPopup).toHaveBeenLastCalledWith({ popup: 'prompt.html?popup' });
+	expect(site.got).toEqual([]);
+});

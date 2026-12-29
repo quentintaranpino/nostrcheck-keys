@@ -28,15 +28,16 @@ const isOwnSignIn = (origin: string, { kind, tags }: { kind: number; tags: strin
 /** The index that Iris and others built on Hashtree renew all day. Any other name can be somebody's files or code. */
 const isIndex = ({ kind, tags }: { kind: number; tags: string[][] }): boolean => kind == 30064 && only(tags, 'd') == 'nostr-event-index';
 
+/** The settings an app keeps for itself. */
+const APP_DATA = 30078;
+
 const canRemember = (call: Call, origin: string): boolean => {
 	const what = whatOf(call);
-	return what == 'key' || what == 'encrypt' || what == 'decrypt' || call.method == 'signEvent' && (LOW_RISK.has(call.event.kind) || isIndex(call.event) || isOwnSignIn(origin, call.event));
+	return what == 'key' || what == 'encrypt' || what == 'decrypt' || call.method == 'signEvent' && (LOW_RISK.has(call.event.kind) || call.event.kind == APP_DATA || isIndex(call.event) || isOwnSignIn(origin, call.event));
 };
 
 // Deletions, a wallet asked to pay, and another signer asked to sign.
 const NEVER = new Set([5, 62, 23194, 24133]);
-/** The settings an app keeps for itself. */
-const APP_DATA = 30078;
 
 /** What an app does all day. Never what replaces or deletes something, or signs in somewhere else. */
 const isUsual = (call: Call, origin: string): boolean => {

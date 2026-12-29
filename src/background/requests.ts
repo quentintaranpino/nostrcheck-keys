@@ -2,6 +2,7 @@
 import * as nip04 from 'nostr-tools/nip04';
 import * as nip44 from 'nostr-tools/nip44';
 import { finalizeEvent } from 'nostr-tools/pure';
+import { namedIn } from '../shared/describe';
 import { compareEvents } from '../shared/diff';
 import { needsCompare } from '../shared/kinds';
 import { readRelays } from '../shared/lists';
@@ -11,13 +12,14 @@ import { api, now } from './api';
 import { allow, canRemember, isAllowed, isSecure, isUsual } from './grants';
 import { openAt, remember } from './place';
 import { record } from './history';
-import { nameOf, readLatest } from './relays';
-import { keyFor } from './sites';
+import { nameOf, readLatest, readNames } from './relays';
+import { choose, keyFor } from './sites';
 import { loadLanguage, note, read, recall } from './store';
 import { colored, isLocked, onLock, touch, withSecret } from './vault';
 
-/** `incognito` is a private window. What is allowed in the others doesn't count there, or the site would know who it is. */
-interface Pending { id: string; origin: string; pubkey: string; call: Call; compare: Compare | null; otherKey: boolean; incognito: boolean; port: chrome.runtime.Port; resolve: (value: unknown) => void; reject: (error: Error) => void }
+/** `from` is the key the site had until now, when it asks for another one of the person. `names` is null until they are asked for.
+ * `incognito` is a private window. What is allowed in the others doesn't count there, or the site would know who it is. */
+interface Pending { id: string; origin: string; pubkey: string; call: Call; compare: Compare | null; otherKey: boolean; from: string; names: Record<string, string> | null; incognito: boolean; port: chrome.runtime.Port; resolve: (value: unknown) => void; reject: (error: Error) => void }
 
 // An app that opens its messages asks for all of them at once.
 const PER_SITE = 200;
@@ -31,7 +33,8 @@ const REJECTED = 'The user rejected the request';
 
 const queue: Pending[] = [];
 // Sites that were told no several times in a row have to wait a minute.
-type Refused = Record<string, { times: number; last: number; until: number }>;
+// `quiet` is when the popup was only closed: what comes next waits on the icon and doesn't open it again.
+type Refused = Record<string, { times: number; last: number; until: number; quiet?: boolean }>;
 let refused: Refused = {};
 const remembered = recall<Refused>('refused').then(found => { refused = { ...found, ...refused }; }, () => undefined);
 let prompt: chrome.runtime.Port | null = null;
@@ -83,9 +86,10 @@ const view = async (): Promise<PromptView> => {
 	const [first] = queue;
 	if (!first) return { language, locked: false, waiting: 0, request: null };
 	const locked = await isLocked();
-	const { id, origin, call, pubkey, compare, otherKey, incognito } = first;
-	const key = colored(await read('keys')).find(k => k.pubkey == pubkey);
-	return { language, locked, waiting: queue.length, request: { id, origin, call, as: key?.name || '', color: key?.color || 0, picture: locked ? '' : (await read('faces'))[pubkey]?.small || '', pubkey, compare, otherKey, canRemember: !incognito && isSecure(origin) && canRemember(call, origin), canAll: !incognito && isSecure(origin) && isUsual(call, origin), sameSite: queue.filter(p => p.origin == origin).length } };
+	const { id, origin, call, pubkey, compare, otherKey, from, names, incognito } = first;
+	const keys = colored(await read('keys'));
+	const key = keys.find(k => k.pubkey == pubkey);
+	return { language, locked, waiting: queue.length, request: { id, origin, call, as: key?.name || '', color: key?.color || 0, picture: locked ? '' : (await read('faces'))[pubkey]?.small || '', pubkey, compare, otherKey, from: from && keys.find(k => k.pubkey == from)?.name || '', names: names || {}, canRemember: !incognito && isSecure(origin) && canRemember(call, origin), canAll: !incognito && isSecure(origin) && isUsual(call, origin), sameSite: queue.filter(p => p.origin == origin).length } };
 };
 
 const settle = (item: Pending, how: (item: Pending) => void): void => {
@@ -113,6 +117,16 @@ const compareFirst = async (item: Pending): Promise<void> => {
 	await refresh();
 };
 
+/** Who the event is for, by name. Never of private messages, and not in a private window. */
+const nameFirst = async (item: Pending): Promise<void> => {
+	if (item.names || item.incognito) return;
+	item.names = {};
+	const people = namedIn(item.call);
+	if (!people.length) return;
+	try { item.names = await readNames(people, (await read('settings')).relays); } catch { return; }
+	if (Object.keys(item.names).length && queue[0] == item) await refresh();
+};
+
 /** Private windows leave no trace. */
 const write = (item: Pending, how: 'asked' | 'free' | 'no'): void => { if (!item.incognito) record(item.pubkey, item.origin, item.call, how, item.compare); };
 
@@ -129,8 +143,8 @@ const run = async (item: Pending, how: 'asked' | 'free'): Promise<void> => {
 /** Resolves what no longer needs an answer and shows the next one. */
 const refresh = async (): Promise<void> => {
 	if (queue.length && !await isLocked()) {
-		for (const item of [...queue]) if (!item.otherKey && !item.incognito && await isAllowed(item.origin, item.pubkey, item.call)) await run(item, 'free');
-		if (queue[0]) compareFirst(queue[0]);
+		for (const item of [...queue]) if (!item.otherKey && !item.from && !item.incognito && await isAllowed(item.origin, item.pubkey, item.call)) await run(item, 'free');
+		if (queue[0]) { compareFirst(queue[0]); nameFirst(queue[0]); }
 	}
 	showWaiting();
 	if (!prompt) { if (!queue.length && !opening) ownPopup(); return; }
@@ -202,23 +216,23 @@ const openPrompt = async (where?: number): Promise<void> => {
 	if (!queue.length) closePrompt();
 };
 
-const isRefused = (origin: string): boolean => (refused[origin]?.until || 0) > Date.now();
+const isStopped = (origin: string, quiet: boolean): boolean => (refused[origin]?.until || 0) > Date.now() && !!refused[origin].quiet == quiet;
 
-const noteRefusal = (origin: string, stop: boolean): void => {
+const noteRefusal = (origin: string, stop: boolean, quiet = false): void => {
 	const recent = Object.fromEntries(Object.entries(refused).filter(([, { last }]) => Date.now() - last < 60000));
 	const times = (recent[origin]?.times || 0) + 1;
-	refused = { ...recent, [origin]: { times, last: Date.now(), until: stop || times >= 3 ? Date.now() + 60000 : 0 } };
+	refused = { ...recent, [origin]: { times, last: Date.now(), until: stop || times >= 3 ? Date.now() + 60000 : 0, quiet } };
 	note('refused', refused);
 };
 
-const askPerson = (port: chrome.runtime.Port, origin: string, pubkey: string, call: Call, incognito: boolean, otherKey = false): Promise<unknown> => new Promise((resolve, reject) => {
-	if (isRefused(origin)) { reject(new Error('Rejected too many times. Wait a minute')); return; }
+const askPerson = (port: chrome.runtime.Port, origin: string, pubkey: string, call: Call, incognito: boolean, { otherKey = false, from = '' } = {}): Promise<unknown> => new Promise((resolve, reject) => {
+	if (isStopped(origin, false)) { reject(new Error('Rejected too many times. Wait a minute')); return; }
 	if (queue.length >= IN_TOTAL || queue.filter(p => p.origin == origin).length >= PER_SITE) { reject(new Error('Too many requests are waiting')); return; }
 	const windowOf = port.sender?.tab?.windowId;
-	const item: Pending = { id: crypto.randomUUID(), origin, pubkey, call, compare: null, otherKey, incognito, port, resolve, reject };
+	const item: Pending = { id: crypto.randomUUID(), origin, pubkey, call, compare: null, otherKey, from, names: null, incognito, port, resolve, reject };
 	queue.push(item);
 	setTimeout(() => { if (queue.includes(item)) { settle(item, i => i.reject(new Error('Nobody answered the request'))); refresh(); } }, WAIT);
-	openPrompt(windowOf);
+	if (isStopped(origin, true) && !prompt) waitOnIcon(); else openPrompt(windowOf);
 	refresh();
 });
 
@@ -228,13 +242,15 @@ const handle = async (port: chrome.runtime.Port, origin: string, method: unknown
 	const checked = checkCall(method, params, now());
 	if ('error' in checked) throw new Error(checked.error);
 	const { call } = checked;
-	const pubkey = await keyFor(origin);
+	let pubkey = await keyFor(origin);
 	if (!pubkey) throw new Error('There is no key in nostrcheck keys yet');
-	// A site never chooses the key. One that doesn't know which is in use must not find out from
-	// a quick error either, so it gets the same window and a no from the person.
+	// The person changed of account in the site. It only goes from one key to another by itself when it was
+	// allowed to see both. Any other key gets the same window, so the site can't tell which ones are here.
 	if (call.method == 'signEvent' && call.pubkey && call.pubkey != pubkey) {
-		if (!incognito && await isAllowed(origin, pubkey, { method: 'getPublicKey' })) throw new Error('The event is for a key that is not the one in use');
-		return askPerson(port, origin, pubkey, call, incognito, true);
+		if (!(await read('keys')).some(key => key.pubkey == call.pubkey)) return askPerson(port, origin, pubkey, call, incognito, { otherKey: true });
+		if (incognito || !await isAllowed(origin, call.pubkey, { method: 'getPublicKey' })) return askPerson(port, origin, call.pubkey, call, incognito, { from: pubkey });
+		pubkey = call.pubkey;
+		await choose(origin, pubkey);
 	}
 	if (!incognito && await isAllowed(origin, pubkey, call) && (!needsSecret(call) || !await isLocked())) {
 		try {
@@ -263,6 +279,13 @@ const pagePort = (port: chrome.runtime.Port): void => {
 	});
 };
 
+/** The site stays with the key it asked for, and can see it as it could see the one before. */
+const follow = async ({ origin, pubkey, from }: Pending): Promise<void> => {
+	await choose(origin, pubkey);
+	if (await isAllowed(origin, from, { method: 'getPublicKey' })) await allow(origin, pubkey, { method: 'getPublicKey' }, 30 * 86400);
+	for (const other of queue) if (other.origin == origin && other.pubkey == pubkey && !other.incognito) other.from = '';
+};
+
 const answerPrompt = async (message: Record<string, unknown>): Promise<void> => {
 	const [item] = queue;
 	if (!item || message.id != item.id) return;
@@ -280,6 +303,7 @@ const answerPrompt = async (message: Record<string, unknown>): Promise<void> => 
 		// Never signs over something that could not be read, whatever the window says.
 		if (item.call.method == 'signEvent' && needsCompare(item.call.event.kind) && item.compare?.state != 'ready') return;
 		if (refused[item.origin]) { delete refused[item.origin]; note('refused', refused); }
+		if (item.from && !item.incognito) await follow(item);
 		if (!item.incognito) await allow(item.origin, item.pubkey, item.call, Number(message.seconds) || 0, message.all === true);
 		await run(item, 'asked');
 	}
@@ -292,11 +316,9 @@ const rejectAll = (): void => {
 	for (const item of [...queue]) settle(item, i => { write(i, 'no'); i.reject(new Error(REJECTED)); });
 };
 
-/** The popup went away with things still waiting. The icon keeps them for a minute, with their number on it. */
-const popupLeft = (): void => {
-	const [first] = queue;
-	if (!first) { ownPopup(); return; }
-	noteRefusal(first.origin, false);
+/** What waits stays on the icon for a minute, with its number on it. */
+const waitOnIcon = (): void => {
+	setPopup('prompt.html?popup');
 	showWaiting();
 	// The browser stops a background that does nothing, and what waits would go with it.
 	const awake = setInterval(() => { if (queue.length && !prompt) api.runtime.getPlatformInfo?.(); else clearInterval(awake); }, 20000);
@@ -306,6 +328,14 @@ const popupLeft = (): void => {
 		for (const item of [...queue]) settle(item, i => i.reject(new Error('Nobody answered the request')));
 		refresh();
 	}, COME_BACK);
+};
+
+/** The popup went away with things still waiting. */
+const popupLeft = (): void => {
+	const [first] = queue;
+	if (!first) { ownPopup(); return; }
+	noteRefusal(first.origin, false, true);
+	waitOnIcon();
 };
 
 const windowClosed = (id: number): void => {

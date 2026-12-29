@@ -29,8 +29,17 @@ const Asker = ({ request, grave }: { request: PromptRequest; grave?: boolean }) 
 
 const graveTitle = (kind: number, { before, after, removed }: Extract<Compare, { state: 'ready' }>['diff']): string => kind == 3 ? after ? t('grave.follows.some', { n: removed }) : t('grave.follows.all') : after || !before || kind == 0 ? '' : t('grave.empty');
 
+const CopyEvent = ({ text }: { text: string }) => {
+	const [said, setSaid] = useState('');
+	const copy = async (): Promise<void> => {
+		try { await navigator.clipboard.writeText(text); setSaid(t('copied')); } catch { setSaid(t('not-copied')); }
+		setTimeout(() => setSaid(''), 2000);
+	};
+	return <button type="button" class="btn sm start" onClick={copy}><span role="status">{said || t('ask.copy')}</span></button>;
+};
+
 const Request = ({ request, waiting }: { request: PromptRequest; waiting: number }) => {
-	const { id, origin, call, compare, otherKey } = request;
+	const { id, origin, call, compare, otherKey, from, names } = request;
 	const [full, setFull] = useState(false);
 	const [seconds, setSeconds] = useState((call.method.endsWith('decrypt') ? 7 : 30) * 86400);
 	const blocked = otherKey || !!compare && compare.state != 'ready';
@@ -46,9 +55,10 @@ const Request = ({ request, waiting }: { request: PromptRequest; waiting: number
 		return () => clearTimeout(timer);
 	// The line about what waits moves the answers when it comes or goes, so the pause begins again.
 	// And so does the button that starts, or stops, saying that it is remembered.
-	}, [compare?.state, waiting > 1, next == 'ask']);
+	// The names come a moment later and can take another line.
+	}, [compare?.state, waiting > 1, next == 'ask', JSON.stringify(names)]);
 
-	const { title, hint, facts, body, warnings } = useMemo(() => describe(call, origin, Math.floor(Date.now() / 1000)), [id]);
+	const { title, hint, facts, body, warnings } = useMemo(() => describe(call, origin, Math.floor(Date.now() / 1000), names), [id, JSON.stringify(names)]);
 	const url = new URL(origin);
 	const isLocal = ['localhost', '127.0.0.1'].includes(url.hostname);
 	const event = call.method == 'signEvent' ? call.event : null;
@@ -67,7 +77,8 @@ const Request = ({ request, waiting }: { request: PromptRequest; waiting: number
 			<div class="tight"><h1 ref={heading} tabIndex={-1}>{grave && graveTitle(event.kind, diff) || title}</h1>{hint && <p class="hint">{hint}</p>}</div>
 			{grave && diff.removed > 0 && event.kind != 0 && <div class="numbers"><p aria-label={t('grave.numbers', { before: diff.before, after: diff.after })}><span>{number(diff.before)}</span><i aria-hidden="true" /><span>{number(diff.after)}</span></p><p class="hint">{t(event.kind == 3 ? 'grave.people' : 'grave.entries')}</p></div>}
 			{url.protocol != 'https:' && !isLocal && <div class="note"><p>{t('ask.insecure')}</p></div>}
-			{otherKey && <div class="note danger"><p>{t('ask.other-key', { name: request.as })}</p></div>}
+			{otherKey && <div class="note danger"><p>{t('ask.other-key', { other: shortNpub(call.method == 'signEvent' ? call.pubkey : '') })}</p></div>}
+			{from && <div class="note"><p>{t('ask.switch', { name: request.as, from })}</p></div>}
 			{warnings.map(text => <div class="note danger" key={text}><p>{text}</p></div>)}
 			{facts.length > 0 && <dl class="facts">{facts.map(([name, value]) => <><dt>{name}</dt><dd>{value}</dd></>)}</dl>}
 			{body && <Long text={body} step={5000} />}
@@ -85,6 +96,7 @@ const Request = ({ request, waiting }: { request: PromptRequest; waiting: number
 				<p class="hint">{t('ask.compared', { n: compare.heard.answered, all: compare.heard.asked })}</p>
 			</>}
 			{event && <button type="button" class="btn sm start" aria-expanded={full} onClick={() => setFull(!full)}>{t(full ? 'ask.full.hide' : 'ask.full')}</button>}
+			{event && full && <CopyEvent text={JSON.stringify({ ...event, pubkey: request.pubkey }, null, 2)} />}
 			{event && full && <Long text={plain(JSON.stringify({ ...event, pubkey: request.pubkey }, null, 2), Infinity)} step={100000} code />}
 		</main>
 		<footer class="foot">

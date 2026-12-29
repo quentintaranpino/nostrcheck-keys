@@ -27,6 +27,17 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
 // A background that was stopped could have left the popup of a request in place of its own.
 ownPopup();
 
+// The pages that were open keep the script of the version before, which can't reach this one. Firefox renews them itself.
+api.runtime.onInstalled?.addListener(async ({ reason }) => {
+	if (!api.scripting || reason != 'install' && reason != 'update') return;
+	for (const { id, discarded } of await api.tabs.query({ url: ['http://*/*', 'https://*/*'] })) {
+		if (id == undefined || discarded) continue;
+		const target = { tabId: id };
+		api.scripting.executeScript({ target, files: ['bridge.js'], injectImmediately: true }).catch(() => undefined);
+		api.scripting.executeScript({ target, files: ['provider.js'], world: 'MAIN', injectImmediately: true }).catch(() => undefined);
+	}
+});
+
 // Reading the session closes it when its time has passed.
 api.alarms.onAlarm.addListener(alarm => { if (alarm.name == ALARM) session(); });
 

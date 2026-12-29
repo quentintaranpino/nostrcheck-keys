@@ -2,7 +2,7 @@
 import { lower, t, type Key } from './i18n';
 import { isAddressable, isKnown, isReplaceable, kindName, kindTitle, needsCompare } from './kinds';
 import { dateOf, isHexKey, plain, shortNpub } from './text';
-import type { Call } from './types';
+import type { Call, Template } from './types';
 
 /** `body` is whole. The window shows it in parts when it is long. */
 interface Described { title: string; hint: string; facts: [string, string][]; body: string; warnings: string[] }
@@ -30,7 +30,32 @@ const deleted = (tags: string[][]): { facts: [string, string][]; warnings: strin
 	return { facts, warnings: whole.size ? [t('warn.whole', { what: plain([...whole].slice(0, 5).join(', '), 200) })] : [] };
 };
 
-const describe = (call: Call, origin: string, now: number): Described => {
+/** The ones that are for somebody and don't mention them. */
+const DIRECT = new Set([4, 7, 13, 1059, 9734]);
+const PRIVATE = new Set([4, 13, 14, 15, 1059, 1060]);
+const NAMED = 3;
+
+/** Who gets the event, and why. In a thread the one who gets the answer goes apart from the rest. */
+const peopleOf = ({ kind, tags }: Template): [Key, string[]][] => {
+	const people = [...new Set(tags.filter(tag => tag[0] == 'p' && isHexKey(tag[1])).map(tag => tag[1]))];
+	if (!people.length) return [];
+	if (DIRECT.has(kind)) return [['fact.for', people]];
+	const above = kind == 1 ? tags.filter(tag => tag[0] == 'e' && tag[3] != 'mention') : [];
+	if (!above.length && kind != 1111) return [['fact.mentions', people]];
+	const parent = above.find(tag => tag[3] == 'reply') ?? above.find(tag => tag[3] == 'root') ?? above.at(-1);
+	const author = kind == 1111 || people.length == 1 ? people[0] : people.find(pubkey => pubkey == parent?.[4]);
+	if (!author) return [['fact.replies', people]];
+	const others = people.filter(pubkey => pubkey != author);
+	return [['fact.replies', [author]], ...others.length ? [['fact.mentions', others] as [Key, string[]]] : []];
+};
+
+/** Whose names are worth asking for. */
+const namedIn = (call: Call): string[] => call.method != 'signEvent' || PRIVATE.has(call.event.kind) ? [] : peopleOf(call.event).filter(([, people]) => people.length <= NAMED).flatMap(([, people]) => people);
+
+/** Anybody can take a name, so the key goes with it. */
+const personOf = (pubkey: string, names: Record<string, string>): string => names[pubkey] ? `${plain(names[pubkey], 40)} (${shortNpub(pubkey)})` : shortNpub(pubkey);
+
+const describe = (call: Call, origin: string, now: number, names: Record<string, string> = {}): Described => {
 	const none = { facts: [], body: '', warnings: [] };
 	if (call.method == 'getPublicKey') return { ...none, title: t('what.key'), hint: t('what.key.hint') };
 	if (call.method == 'getRelays') return { ...none, title: t('what.relays'), hint: t('what.relays.hint') };
@@ -93,15 +118,16 @@ const describe = (call: Call, origin: string, now: number): Described => {
 			const titles = valuesOf(tags, 'title').filter(Boolean);
 			if (titles.length) facts.push([t('fact.title'), plain(titles.join(', '), 300)]);
 			once('d', 'fact.name', 'warn.many.d', 200);
+			if (kind == 30078) hints.push(t('hint.app'));
 			if (kind == 30064) {
 				hints.push(t('hint.index'));
 				const has = (name: string): boolean => tags.some(tag => tag[0] == name);
 				facts.push([t('fact.readers'), t(!has('key') && has('selfEncryptedKey') ? 'fact.readers.you' : !has('key') && has('encryptedKey') ? 'fact.readers.link' : 'fact.readers.all')]);
 			}
-			warnings.push(t('warn.replaces'));
+			// What an app keeps for itself is saved again and again, there is nothing to warn about.
+			if (kind != 30078) warnings.push(t('warn.replaces'));
 		}
-		const people = tags.filter(t => t[0] == 'p' && isHexKey(t[1]));
-		if (people.length) facts.push([t('fact.mentions'), people.length == 1 ? shortNpub(people[0][1]) : t('fact.people', { n: people.length })]);
+		for (const [label, people] of peopleOf(call.event)) facts.push([t(label), people.length <= NAMED ? people.map(pubkey => personOf(pubkey, names)).join(', ') : t('fact.people', { n: people.length })]);
 		body = all(content);
 	}
 	if (created_at > now + 900) warnings.push(t(needsCompare(kind) ? 'warn.future-list' : 'warn.future'));
@@ -111,4 +137,4 @@ const describe = (call: Call, origin: string, now: number): Described => {
 };
 
 export type { Described };
-export { describe };
+export { describe, namedIn };

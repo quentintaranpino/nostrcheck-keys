@@ -6,7 +6,7 @@
  */
 import { verifyEvent } from 'nostr-tools/pure';
 import { isAddressable } from '../shared/kinds';
-import { isLoopback, isRelayUrl, normUrl } from '../shared/lists';
+import { isLoopback, isRelayUrl, normUrl, readProfile } from '../shared/lists';
 import type { Heard, NostrEvent, Trust } from '../shared/types';
 import { checkEvent, isObject } from '../shared/validate';
 import { note, recall } from './store';
@@ -122,6 +122,26 @@ const readLatest = async (author: string, kinds: number[], start: string[], name
 	};
 };
 
+const known = new Map<string, string>();
+
+/** What people call themselves. Only to show it, so the first relay that knows them all is enough. */
+const readNames = async (people: string[], relays: string[]): Promise<Record<string, string>> => {
+	const missing = people.filter(pubkey => !known.has(pubkey));
+	const newest = new Map<string, NostrEvent>();
+	let left = relays.length;
+	if (missing.length && left) await new Promise<void>(done => {
+		for (const url of relays) ask(url, [{ kinds: [0], authors: missing, limit: missing.length * 2 }]).then(({ found }) => {
+			for (const pubkey of missing) {
+				const event = pickNewest(found, [0], pubkey).get(0);
+				if (event && event.created_at > (newest.get(pubkey)?.created_at ?? -1)) newest.set(pubkey, event);
+			}
+			if (!--left || newest.size == missing.length) done();
+		});
+	});
+	for (const [pubkey, event] of newest) known.set(pubkey, readProfile(event).name);
+	return Object.fromEntries(people.filter(pubkey => known.get(pubkey)).map(pubkey => [pubkey, known.get(pubkey)!]));
+};
+
 /** How many relays took it. */
 const publish = async (relays: string[], event: NostrEvent): Promise<{ accepted: number; asked: number }> => {
 	const urls = [...new Set(relays)];
@@ -132,4 +152,4 @@ const publish = async (relays: string[], event: NostrEvent): Promise<{ accepted:
 };
 
 export type { Current };
-export { isSure, nameOf, pickNewest, publish, readLatest, trustOf };
+export { isSure, nameOf, pickNewest, publish, readLatest, readNames, trustOf };

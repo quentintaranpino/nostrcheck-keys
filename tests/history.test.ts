@@ -91,3 +91,12 @@ test('grave is losing most of a list, not one person', () => {
 	expect([isGrave(3, diff(400, 399, 1)), isGrave(10002, diff(4, 1, 3)), isGrave(3, diff(40, 50, 0))]).toEqual([false, false, false]);
 	expect([isGrave(10000, diff(5, 5, 0, 'removed')), isGrave(3, diff(5, 5, 0, 'removed'))]).toEqual([true, false]);
 });
+
+test('the sites that can do more go first, and then the ones used more', async () => {
+	const at = (name: string): string => `https://${name}.example`;
+	for (const name of ['few', 'lots', 'lots', 'lots', 'one', 'all']) await history.record(one, at(name), sign(1, name), 'asked');
+	const { change } = await import('../src/background/store');
+	const now = Math.floor(Date.now() / 1000);
+	await change('grants', () => [{ origin: at('one'), pubkey: one, what: 'kind:1', given: now, expires: now + 3600 }, { origin: at('all'), pubkey: one, what: 'all', given: now, expires: now + 3600 }]);
+	expect((await sites.all()).map(row => [row.origin, row.uses])).toEqual([[at('all'), 1], [at('one'), 1], [at('lots'), 3], [at('few'), 1]]);
+});

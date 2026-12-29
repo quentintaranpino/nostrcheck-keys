@@ -3,6 +3,7 @@
 	const ASK = 'nostrcheck-keys-ask';
 	const REPLY = 'nostrcheck-keys-reply';
 	const runtime = ((globalThis as unknown as { browser?: typeof chrome }).browser ?? chrome).runtime;
+	const NEXT = 'nostrcheck-keys-next';
 	if (window.origin == 'null') return;
 
 	let port: chrome.runtime.Port | null = null;
@@ -32,8 +33,12 @@
 		interrupt();
 	});
 
-	window.addEventListener('message', event => {
-		if (event.source != window || event.data?.type != ASK || typeof event.data.id != 'string') return;
+	const me = Math.random();
+	const listen = (event: MessageEvent): void => {
+		if (event.source != window) return;
+		// The extension was updated and this one can't reach it any more. The new one answers from now on.
+		if (event.data?.type == NEXT && event.data.by != me) { window.removeEventListener('message', listen); interrupt(); return; }
+		if (event.data?.type != ASK || typeof event.data.id != 'string') return;
 		const { id, method, params } = event.data;
 		waiting.add(id);
 		try {
@@ -43,5 +48,8 @@
 			port = null;
 			reply(id, { error: 'nostrcheck keys was updated. Reload the page' });
 		}
-	});
+	};
+	window.addEventListener('message', listen);
+	// It always comes before the page, except when it is put in one that was already open.
+	if (document.readyState != 'loading') window.postMessage({ type: NEXT, by: me }, window.location.origin);
 })();

@@ -39,10 +39,15 @@ const choose = async (input: unknown, pubkey: unknown): Promise<void> => {
 	await change('sites', sites => back ? without(sites, origin) : { ...sites, [origin]: key.pubkey });
 };
 
+// The general permission holds all the others.
+const weightOf = ({ free, sees }: SiteRow): number => (free.includes('all') ? 1000 : free.length) + (sees ? 0.5 : 0);
+
+/** First the ones that can do more, and of those the ones used more. */
 const all = async (): Promise<SiteRow[]> => {
 	const grants = await list(), sites = await read('sites'), signed = await history();
 	const origins = [...new Set([...grants.map(grant => grant.origin), ...Object.keys(sites), ...signed.map(entry => entry.origin)])].sort();
-	return Promise.all(origins.map(async origin => ({ origin, pubkey: await keyFor(origin), free: grants.filter(grant => grant.origin == origin && grant.what != 'key').map(grant => grant.what), sees: grants.some(grant => grant.origin == origin && grant.what == 'key'), last: signed.find(entry => entry.origin == origin)?.at || 0 })));
+	const rows = await Promise.all(origins.map(async origin => ({ origin, pubkey: await keyFor(origin), free: grants.filter(grant => grant.origin == origin && grant.what != 'key').map(grant => grant.what), sees: grants.some(grant => grant.origin == origin && grant.what == 'key'), last: signed.find(entry => entry.origin == origin)?.at || 0, uses: signed.reduce((sum, entry) => sum + (entry.origin == origin && entry.how != 'no' ? entry.times : 0), 0) })));
+	return rows.sort((a, b) => weightOf(b) - weightOf(a) || b.uses - a.uses || b.last - a.last);
 };
 
 const forget = async (input: unknown): Promise<void> => {

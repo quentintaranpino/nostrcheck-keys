@@ -4,6 +4,11 @@
 
 Nostr keys and identity, in your browser. This extension keeps your Nostr keys encrypted on your device and signs for the sites you allow.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/extension-dark.png">
+  <img src="docs/images/extension-light.png" alt="Three windows of the extension. A warning before a list of people is emptied, a sign in with what to do next time, and the profile of the key.">
+</picture>
+
 **This is an early version and nobody outside the project has reviewed it. Use a test key.**
 
 ## What it does
@@ -42,7 +47,7 @@ In Chrome, Edge, Brave and other Chromium browsers, version 116 or newer
 2. Turn on developer mode.
 3. Choose "Load unpacked" and select the `dist/chromium` folder.
 
-In Firefox 128 or newer
+In Firefox 140 or newer
 
 1. Open `about:debugging#/runtime/this-firefox`.
 2. Choose "Load Temporary Add-on" and select `dist/firefox/manifest.json`.
@@ -62,6 +67,8 @@ Reload the pages that were already open. If you have another signer, turn it off
 | `scripting` | To renew the script of the extension in the pages that are open when the extension is updated. Not in Firefox, which does it itself |
 | `activeTab` | To know which site is in front when you open the popup, and only then |
 | Read and change data on all sites | To offer `window.nostr` to the pages you visit. It adds that object and carries its messages, and does not read the page |
+
+Firefox shows when installing that it handles personal information. It is your public key and what you publish, which go to your relays and to the sites you allow. Never your private keys.
 
 There is no telemetry, no account and no remote code. The extension connects to your relays and your starting relays when you open its panel, when a site wants to replace a profile or a list, when a site you allowed asks for your relays, and to show the names of the people a note is for, never of private messages nor in a private window. It also asks the domain of your address where it points, and loads your profile picture from where it is kept. The signing window uses a small copy of that picture kept in the browser. They see your IP address, as with any Nostr app.
 

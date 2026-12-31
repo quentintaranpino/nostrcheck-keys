@@ -169,6 +169,7 @@ const ca: Record<Key, Message> = {
 	'keys.title': 'Les teves claus',
 	'keys.first': 'Les teves claus, al teu dispositiu',
 	'keys.first.hint': 'Es xifren aquí amb la teva contrasenya i mai surten d\'aquest navegador. En llegir el teu perfil i les teves llistes, els teus relays veuen la teva adreça IP.',
+	'pin': 'Tingues-la a la vista. Prem la icona de trencaclosques del navegador i fixa nostrcheck keys, per veure quan pregunta un lloc.',
 	'keys.add': 'Afegeix una clau',
 	'keys.new': 'Clau nova',
 	'keys.have': 'Ja en tinc una',

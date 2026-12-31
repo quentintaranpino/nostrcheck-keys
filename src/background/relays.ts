@@ -11,7 +11,7 @@ import type { Heard, NostrEvent, Trust } from '../shared/types';
 import { checkEvent, isObject } from '../shared/validate';
 import { note, recall } from './store';
 
-interface Filter { kinds: number[]; authors: string[]; limit: number; '#d'?: string[] }
+interface Filter { kinds?: number[]; authors: string[]; limit: number; until?: number; '#d'?: string[] }
 interface Current { events: Map<number, NostrEvent>; relays: string[]; quiet: string[]; heard: Heard; trust: (...kinds: number[]) => Trust }
 
 const TIMEOUT = 5000;
@@ -83,17 +83,24 @@ const pickNewest = (found: unknown[], kinds: number[], author: string, name = ''
 /** One of the starting relays can be missing, or one of every four. */
 const isQuorum = (usual: string[], answered: string[]): boolean => usual.filter(url => answered.includes(url)).length >= Math.max(Math.min(2, usual.length), usual.length - Math.max(1, Math.floor(usual.length / 4)));
 
-const isSure = (kinds: number[], events: Map<number, NostrEvent>, usual: string[], own: string[], answered: string[]): boolean => {
+const isSure = (kinds: number[], events: Map<number, NostrEvent>, usual: string[], own: string[], answered: string[], isNew = false): boolean => {
 	const heard = (urls: string[]): number => urls.filter(url => answered.includes(url)).length;
 	if (answered.length < 2 || own.length && !heard(own)) return false;
 	if (kinds.every(kind => events.has(kind))) return true;
 	// "There is none" starts a list from nothing, so it needs more relays than one that was found.
-	return isQuorum(usual, answered) && heard(own) >= own.length / 2;
+	return isNew || isQuorum(usual, answered) && heard(own) >= own.length / 2;
 };
 
 /** Enough to read a list, enough only to repair it by hand, or neither. */
-const trustOf = (kinds: number[], events: Map<number, NostrEvent>, usual: string[], own: string[], answered: string[]): Trust =>
-	kinds.every(kind => isSure([kind], events, usual, own, answered)) ? 'sure' : answered.length > 1 && isQuorum(usual, answered) ? 'partly' : 'no';
+const trustOf = (kinds: number[], events: Map<number, NostrEvent>, usual: string[], own: string[], answered: string[], isNew = false): Trust =>
+	kinds.every(kind => isSure([kind], events, usual, own, answered, isNew)) ? 'sure' : answered.length > 1 && isQuorum(usual, answered) ? 'partly' : 'no';
+
+/** Nobody knew it a day ago, so it has nothing to lose when several relays are down. */
+const isNewKey = async (author: string, answered: string[]): Promise<boolean> => {
+	if (answered.length < 3) return false;
+	const older = await Promise.all(answered.map(url => ask(url, [{ authors: [author], until: Math.floor(Date.now() / 1000) - 86400, limit: 1 }])));
+	return older.filter(a => a.answered).length >= 3 && older.every(a => !a.found.some(e => isObject(e) && e.pubkey == author));
+};
 
 const readLatest = async (author: string, kinds: number[], start: string[], name = ''): Promise<Current> => {
 	const usual = [...new Set(start.map(normUrl))];
@@ -115,10 +122,11 @@ const readLatest = async (author: string, kinds: number[], start: string[], name
 	const quiet = listed.filter(url => !answered.includes(url) && (own.includes(url) || !canReach(url)));
 	const ownAnswered = own.filter(url => answered.includes(url)).length;
 	const weak = own.length ? ownAnswered < own.length / 2 : answered.length < answers.length / 2;
+	const isNew = kinds.some(kind => !isSure([kind], events, usual, own, answered)) && await isNewKey(author, answered);
 	return {
 		events, quiet, relays: [...new Set([...own, ...usual])],
 		heard: { answered: answered.length, asked: answers.length, ownAnswered, ownAsked: own.length, weak },
-		trust: (...some) => trustOf(some, events, usual, own, answered),
+		trust: (...some) => trustOf(some, events, usual, own, answered, isNew),
 	};
 };
 

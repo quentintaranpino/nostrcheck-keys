@@ -177,6 +177,7 @@ const words = {
 	'keys.title': 'Your keys',
 	'keys.first': 'Your keys, on your device',
 	'keys.first.hint': 'They are encrypted here with your password and never leave this browser. Reading your profile and lists shows your IP address to your relays.',
+	'pin': 'Keep it in sight. Press the puzzle icon of the browser and pin nostrcheck keys, so you see when a site asks.',
 	'keys.add': 'Add a key',
 	'keys.new': 'New key',
 	'keys.have': 'I have one',

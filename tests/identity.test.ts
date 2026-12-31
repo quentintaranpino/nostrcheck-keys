@@ -18,7 +18,7 @@ class Relay {
 	send(text: string): void {
 		const [what, id, filter] = JSON.parse(text);
 		if (what == 'EVENT') { store.push(id); this.say(['OK', id.id, true, '']); return; }
-		for (const event of store.filter(e => filter.kinds.includes(e.kind))) this.say(['EVENT', id, event]);
+		for (const event of store.filter(e => (!filter.kinds || filter.kinds.includes(e.kind)) && e.created_at <= (filter.until ?? Infinity))) this.say(['EVENT', id, event]);
 		this.say(['EOSE', id]);
 	}
 	close(): void { /* nothing to close */ }
@@ -86,4 +86,15 @@ test('what was read last stays after locking, and goes with the key', async () =
 	expect((await vault.state()).seen?.identity.relays).toHaveLength(1);
 	await vault.remove(await read('active'));
 	expect(await read('seen')).toEqual({});
+});
+
+test('a key made today can start its lists with two relays down, and one that was known before can not', async () => {
+	down = new Set(FIRST_RELAYS.slice(0, 2));
+	expect((await identity.load()).trust).toEqual({ relays: 'sure', servers: 'sure' });
+	store = [await sign(1, [])];
+	expect((await identity.load()).trust).toEqual({ relays: 'no', servers: 'no' });
+	store = [await sign(0, [], Math.floor(Date.now() / 1000) - 60)];
+	expect((await identity.load()).trust).toEqual({ relays: 'sure', servers: 'sure' });
+	down = new Set(FIRST_RELAYS.slice(0, 3));
+	expect((await identity.load()).trust.relays).toBe('no');
 });

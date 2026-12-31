@@ -170,6 +170,7 @@ const de: Record<Key, Message> = {
 	'keys.title': 'Deine Schlüssel',
 	'keys.first': 'Deine Schlüssel, auf deinem Gerät',
 	'keys.first.hint': 'Sie werden hier mit deinem Passwort verschlüsselt und verlassen diesen Browser nie. Beim Lesen deines Profils und deiner Listen sehen deine Relays deine IP-Adresse.',
+	'pin': 'Behalte sie im Blick. Klicke auf das Puzzle-Symbol des Browsers und hefte nostrcheck keys an, damit du siehst, wenn eine Seite fragt.',
 	'keys.add': 'Schlüssel hinzufügen',
 	'keys.new': 'Neuer Schlüssel',
 	'keys.have': 'Ich habe einen',

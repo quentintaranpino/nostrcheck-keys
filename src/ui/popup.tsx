@@ -38,6 +38,13 @@ const Me = ({ name, active, page, go }: { name: string; active: KeyInfo; page: P
 	</div>;
 };
 
+/** Browsers put a new extension behind the puzzle icon, where its number is not seen. */
+const Pin = () => {
+	const [hidden, setHidden] = useState(false);
+	useEffect(() => { api.action.getUserSettings?.().then(({ isOnToolbar }) => setHidden(isOnToolbar === false), () => undefined); }, []);
+	return hidden ? <p class="hint">{t('pin')}</p> : null;
+};
+
 const App = () => {
 	const [state, setState] = useState<AppState | null>(null);
 	const [front, setFront] = useState<Front>({ origin: '' });
@@ -66,7 +73,7 @@ const App = () => {
 	}, []);
 
 	if (!state) return <Top title="nostrcheck keys" />;
-	if (!state.keys.length) return <><Top title="nostrcheck keys" /><main class="body"><KeyForm first onDone={reload} /></main></>;
+	if (!state.keys.length) return <><Top title="nostrcheck keys" /><main class="body"><KeyForm first onDone={reload} /><Pin /></main></>;
 	if (state.locked) return <>
 		<Top title="nostrcheck keys"><span>{t('locked')}</span></Top>
 		{forgot ? <main class="body"><Forgot keys={state.keys} onDone={async () => { setForgot(false); setPage('you'); await reload(); }} onCancel={() => setForgot(false)} /></main> : <main class="body">

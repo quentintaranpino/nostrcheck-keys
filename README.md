@@ -46,7 +46,7 @@ In Firefox 128 or newer
 2. Choose "Load Temporary Add-on" and select `dist/firefox/manifest.json`.
 3. Firefox removes it when it closes, with the keys in it. Save a copy first.
 
-The Firefox build has not been tried in a real Firefox yet.
+The Firefox build was tried by hand in Firefox 162, on a computer.
 
 Reload the pages that were already open. If you have another signer, turn it off while you try this one, because a page can only use one.
 

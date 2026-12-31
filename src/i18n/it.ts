@@ -170,6 +170,7 @@ const it: Record<Key, Message> = {
 	'keys.title': 'Le tue chiavi',
 	'keys.first': 'Le tue chiavi, sul tuo dispositivo',
 	'keys.first.hint': 'Sono cifrate qui con la tua password e non lasciano mai questo browser. Leggere il tuo profilo e le tue liste mostra il tuo indirizzo IP ai tuoi relay.',
+	'pin': 'Tienila in vista. Premi l\'icona a forma di puzzle del browser e fissa nostrcheck keys, per vedere quando un sito chiede.',
 	'keys.add': 'Aggiungi una chiave',
 	'keys.new': 'Nuova chiave',
 	'keys.have': 'Ne ho una',

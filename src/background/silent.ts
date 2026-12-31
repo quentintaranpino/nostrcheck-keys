@@ -20,7 +20,7 @@ const remembered = Promise.all([recall<Refused>('refused'), recall<Record<string
 
 const isStopped = (origin: string, quiet: boolean): boolean => (refused[origin]?.until || 0) > Date.now() && !!refused[origin].quiet == quiet;
 
-/** The person pressed something on the page after the last no, so this time it is them who ask. */
+/** The person pressed something on the page after the last no, so the request is theirs. */
 const isPressed = (origin: string, pressed: number): boolean => pressed > (refused[origin]?.last || 0) && pressed <= Date.now();
 
 const noteRefusal = (origin: string, stop: boolean, quiet = false): void => {

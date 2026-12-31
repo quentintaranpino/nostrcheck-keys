@@ -14,7 +14,7 @@ import { change, note, read, recall } from './store';
 import { withSecret } from './vault';
 
 const LISTS = [10002, 10050, 10063];
-// Further than this, the date of a copy is not a clock that is a little off.
+// A date further ahead than this is not just a clock that is a bit off.
 const AHEAD = 600;
 
 // Kept in the session, because someone can take longer to read it than the background stays awake.
@@ -44,7 +44,7 @@ const addressOf = async (address: string): Promise<AddressState> => {
 
 const reading = new Map<string, Promise<Identity>>();
 
-/** Asked once, also when the page wants it while it is already being read. */
+/** One read at a time, shared by whoever asks meanwhile. */
 const load = async (): Promise<Identity> => {
 	const pubkey = await activeKey();
 	const going = reading.get(pubkey) || ask(pubkey).finally(() => reading.delete(pubkey));
@@ -68,7 +68,7 @@ const ask = async (pubkey: string): Promise<Identity> => {
 		relays: readRelays(events.get(10002), events.get(10050)), servers: readServers(events.get(10063)),
 		versions: Object.fromEntries([...events].map(([kind, event]) => [kind, event.id])),
 	};
-	// A bad moment of the relays doesn't take the place of a good answer.
+	// Keep the last good answer when the relays fail.
 	const last = await seen(pubkey);
 	if (identity.sure || !last) await keep(pubkey, { identity, address: last?.identity.address == identity.address ? last.address : null });
 	return identity;

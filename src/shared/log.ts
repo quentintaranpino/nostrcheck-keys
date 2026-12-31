@@ -59,7 +59,7 @@ const titleOf = (entry: LogEntry): string => {
 	return entry.times > 1 ? t('log.times', { what, n: entry.times }) : what;
 };
 
-// The ones that are the same thing to whoever reads it.
+// Kinds counted together because they read the same.
 const SAME: Record<number, number> = { 13: 4, 1059: 4, 16: 6 };
 const manyOf = (kind: number): Key | null => { const key = `many.${SAME[kind] ?? kind}`; return hasText(key) ? key : null; };
 

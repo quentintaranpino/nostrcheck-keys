@@ -14,7 +14,7 @@ const canOf = (what: string): string => {
 /** In the list: the one thing it does without asking, how many, or that it has done nothing yet. */
 const doesOf = ({ free, sees, last, paused }: SiteRow): string => paused ? t('sites.paused') : free.length == 1 ? free[0] == 'all' ? t('sites.usual') : canOf(free[0]) : free.length ? t('sites.free', { n: free.length }) : t(sees ? 'sites.sees' : last ? 'sites.asks' : 'sites.unused');
 
-/** "Note, 3 times", or only why when what it asked for made no sense. */
+/** "Note, 3 times", or only the reason when the request was not valid. */
 const silentOf = ({ what, kind, times }: Silent): string => { const name = what ? nounOf({ what, kind } as LogEntry) : t('silent.what'); return times > 1 ? t('log.times', { what: name, n: times }) : name; };
 
 const dayOf = (date: Date): string => date.toDateString();

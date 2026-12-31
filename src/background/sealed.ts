@@ -15,7 +15,7 @@ const costOf = (text: string): number => {
 	return bits >> 12 == 2 ? (bits >> 4) & 0xff : -1;
 };
 
-/** Whether the text is whole, by its own checksum (BIP-173). Told without the password and at no cost. */
+/** Whether the text is complete, by its checksum (BIP-173). It needs no password. */
 const isWhole = (text: string): boolean => {
 	if (costOf(text) < 0) return false;
 	const name = [...'ncryptsec'].map(char => char.charCodeAt(0));

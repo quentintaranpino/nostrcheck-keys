@@ -53,7 +53,7 @@ const isSecure = (origin: string): boolean => /^https:\/\//.test(origin) || /^ht
 
 const LONGEST = Math.max(...DURATIONS);
 
-/** One given in the future, or that lasts longer than any can, means that the clock was set back. */
+/** Given in the future or lasting too long means that the clock was set back. */
 const live = (grants: Grant[]): Grant[] => grants.filter(g => g.expires > now() && g.expires <= now() + LONGEST && (g.given ?? 0) <= now());
 
 const isAllowed = async (origin: string, pubkey: string, call: Call): Promise<boolean> => {

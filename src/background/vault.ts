@@ -22,7 +22,7 @@ const COLORS = 8;
 
 const onLock = new Set<() => void>();
 
-// Goes up each time it locks, so that what began before doesn't open it again when it ends.
+// Goes up on each lock, so an operation that began before it can't open the vault again.
 let locks = 0;
 
 const lock = async (): Promise<void> => {
@@ -44,7 +44,7 @@ const session = async (): Promise<Session | null> => {
 	return null;
 };
 
-/** The time goes apart from the secrets, so that writing it never brings them back. */
+/** Kept apart from the secrets, so writing the time never restores them after a lock. */
 const stamp = async (): Promise<void> => {
 	const used = Date.now();
 	await api.storage.session.set({ used });

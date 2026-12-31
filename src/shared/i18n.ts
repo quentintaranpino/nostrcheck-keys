@@ -43,7 +43,7 @@ const HOLE = /\{(\w+)\}/;
 /** The text in pieces, with the name of each value in the odd places. */
 const pieces = (key: Key, values: Values = {}): string[] => pick(key, values).split(HOLE);
 
-/** Values go in once and as they are. One that came from outside is never read again as a text with holes. */
+/** Values go in once and as they are, so one from outside can't bring its own `{name}`. */
 const t = (key: Key, values: Values = {}): string => pieces(key, values).map((piece, i) => {
 	if (!(i % 2)) return piece;
 	const value = values[piece] ?? '';

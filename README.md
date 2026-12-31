@@ -57,13 +57,15 @@ Reload the pages that were already open. If you have another signer, turn it off
 | `storage` | Your encrypted keys, settings and site permissions are kept in the browser |
 | `alarms` | To lock the keys after a time without use |
 | `favicon` | To show the icon of a site from the ones the browser already has. Not in Firefox |
-| `scripting` | To renew that object in the pages that are open when the extension is updated. Not in Firefox, which does it itself |
+| `scripting` | To renew the script of the extension in the pages that are open when the extension is updated. Not in Firefox, which does it itself |
 | `activeTab` | To know which site is in front when you open the popup, and only then |
 | Read and change data on all sites | To offer `window.nostr` to the pages you visit. It adds that object and carries its messages, and does not read the page |
 
 There is no telemetry, no account and no remote code. The extension connects to your relays and your starting relays when you open its panel, when a site wants to replace a profile or a list, when a site you allowed asks for your relays, and to show the names of the people a note is for, never of private messages nor in a private window. It also asks the domain of your address where it points, and loads your profile picture from where it is kept. The signing window uses a small copy of that picture kept in the browser. They see your IP address, as with any Nostr app.
 
 The starting relays are `wss://relay.nostrcheck.me`, `wss://relay.damus.io`, `wss://relay.primal.net`, `wss://nos.lol` and `wss://purplepag.es`. You can change them in the settings.
+
+What is kept and what is sent is in [PRIVACY.md](PRIVACY.md).
 
 ## How keys are kept
 

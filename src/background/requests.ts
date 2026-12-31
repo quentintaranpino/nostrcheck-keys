@@ -39,7 +39,7 @@ let opening = false;
 let inPopup = false;
 let left: ReturnType<typeof setTimeout> | undefined;
 let arrived: (() => void) | null = null;
-// A window that is closing can still connect or say goodbye, and has no say in what comes next.
+// A window that is closing can still send messages, they are ignored.
 const closing = new Set<number>();
 
 const relayCache = new Map<string, { at: number; value: Record<string, { read: boolean; write: boolean }> }>();
@@ -126,7 +126,7 @@ const nameFirst = async (item: Pending): Promise<void> => {
 /** Private windows leave no trace. */
 const write = (item: Pending, how: 'asked' | 'free' | 'no'): void => { if (!item.incognito) record(item.pubkey, item.origin, item.call, how, item.compare); };
 
-/** It gets a no that nobody decided. */
+/** Refused without asking the person. */
 const drop = (item: Pending, why: 'late' | 'failed', reason: string): void => settle(item, () => {
 	if (!item.incognito) keepSilent(item.origin, why, item.call);
 	item.reject(new Error(reason));
@@ -193,7 +193,7 @@ const openInside = async (where?: number): Promise<boolean> => {
 	const shown = new Promise<boolean>(resolve => { arrived = () => resolve(true); setTimeout(() => resolve(false), APPEAR); });
 	const show = (): Promise<void> => api.action.openPopup(where == undefined ? undefined : { windowId: where });
 	try {
-		// The one before can still be closing, and the browser takes one at a time.
+		// The previous popup can still be closing, and the browser only allows one.
 		for (let i = 1; !await takeOver(); i++) {
 			try { await show(); break; } catch (error) {
 				if (prompt || !queue.length) return true;

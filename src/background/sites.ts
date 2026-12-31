@@ -38,7 +38,7 @@ const wake = (input: unknown): Promise<void> => resume(originOf(input));
 const choose = async (input: unknown, pubkey: unknown): Promise<void> => {
 	const origin = originOf(input);
 	const key = await find(pubkey);
-	// The main key again, on a site that never used any: as if nobody had touched it.
+	// Back to the main key on a site that never used one, so there is nothing to keep.
 	const { grants, signed } = await view(origin), back = key.pubkey == await read('active') && !grants.length && !signed.length;
 	await change('sites', sites => back ? without(sites, origin) : { ...sites, [origin]: key.pubkey });
 };

@@ -7,9 +7,9 @@ import { api, now } from './api';
 import { readLatest } from './relays';
 import { change, read } from './store';
 
-/** Only when the extension is opened, so a minute is not much. */
+/** Seconds. It is only read when the extension is opened. */
 const FRESH = 60;
-/** The same address can get another picture. */
+/** Downloaded again after this, because the picture behind an address can change. */
 const AGAIN = 12 * 3600;
 const FACE = [128, 128] as const;
 // Twice what the popup shows.

@@ -106,7 +106,7 @@ const compareEvents = (kind: number, before: Body | null | undefined, after: Bod
 /** Nothing that matters changes. Another way to write the same address doesn't count. */
 const isSame = (diff: Diff): boolean => !diff.added && !diff.removed && !diff.changed && !diff.hidden && !diff.moved;
 
-/** Most of a list, or all that was private in it, goes away. A single unfollow is not this, or nobody would read it any more. */
+/** Most of a list, or all that was private in it, goes away. A single unfollow doesn't count, or people would stop reading the warning. */
 const isGrave = (kind: number, diff: Diff): boolean => diff.removed > 0 && (diff.after == 0 || diff.removed >= 10 && diff.removed * 2 >= diff.before) || diff.hidden == 'removed' && kind != 3;
 
 export { compareEvents, isGrave, isSame };

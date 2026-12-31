@@ -1,3 +1,5 @@
+<img src="static/icons/icon.svg" width="96" height="96" alt="">
+
 # nostrcheck keys
 
 Nostr keys and identity, in your browser. This extension keeps your Nostr keys encrypted on your device and signs for the sites you allow.

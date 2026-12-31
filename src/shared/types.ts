@@ -23,10 +23,12 @@ interface Grant { origin: string; pubkey: string; what: string; given?: number; 
 /** `diff` is how many went, came and changed. `how` is whether the person was asked and said yes, it was allowed before, or the person said no. */
 interface LogEntry { at: number; origin: string; what: 'sign' | 'encrypt' | 'decrypt' | 'key'; kind: number; text: string; diff?: [number, number, number]; how: 'asked' | 'free' | 'no'; times: number }
 type SignedEntry = LogEntry & { pubkey: string };
+/** What a site got a no to without anyone being asked. `what` and `kind` as in the log, empty when it made no sense. */
+interface Silent { why: 'paused' | 'late' | 'many' | 'invalid' | 'failed'; what: LogEntry['what'] | ''; kind: number; at: number; times: number }
 /** `chosen` is when the person picked a key for this site. Otherwise it gets the main one. */
-interface SiteView { origin: string; pubkey: string; chosen: boolean; knows: boolean; grants: Grant[]; signed: SignedEntry[] }
+interface SiteView { origin: string; pubkey: string; chosen: boolean; knows: boolean; grants: Grant[]; signed: SignedEntry[]; paused: boolean; silent: Silent[] }
 /** `free` is what it does without asking, `uses` how many times it used a key in the days that are kept. */
-interface SiteRow { origin: string; pubkey: string; free: string[]; sees: boolean; last: number; uses: number }
+interface SiteRow { origin: string; pubkey: string; free: string[]; sees: boolean; last: number; uses: number; paused: boolean }
 
 interface DiffItem { sign: '+' | '-' | '~'; label: string; detail: string }
 /** `part` is what the content is called, `moved` is another order of file servers, `same` is not a letter of difference. */
@@ -64,4 +66,4 @@ interface ReviewPart { kind: number; first: boolean; ahead: boolean; diff: Diff 
 interface Review { token: string; parts: ReviewPart[]; heard: Heard }
 interface Published { kind: number; accepted: number; asked: number }
 
-export type { Seen, Face, AddressState, AppState, Call, Compare, Diff, DiffItem, Grant, Heard, Identity, KeyInfo, Lists, LogEntry, NostrEvent, Place, PromptRequest, PromptView, Published, RelayEntry, Review, ReviewPart, Settings, SignedEntry, SiteRow, SiteView, StoredKey, Template, Trust };
+export type { Seen, Face, AddressState, AppState, Call, Compare, Diff, DiffItem, Grant, Heard, Identity, KeyInfo, Lists, LogEntry, NostrEvent, Place, PromptRequest, PromptView, Published, RelayEntry, Review, ReviewPart, Settings, SignedEntry, Silent, SiteRow, SiteView, StoredKey, Template, Trust };

@@ -76,7 +76,7 @@ test('a site that was told no three times waits, also after the background was s
 	for (const id of ['1', '2', '3']) { await ask(id); prompt(created).close(); await wait(); }
 	vi.resetModules();
 	mod = await import('../src/background/requests');
-	expect((await ask('4')).got).toMatchObject([{ error: 'Rejected too many times. Wait a minute' }]);
+	expect((await ask('4')).got).toMatchObject([{ error: expect.stringContaining('told no several times') }]);
 });
 
 test('what is allowed in a normal window is asked in a private one', async () => {
@@ -233,4 +233,57 @@ test('closing the popup many times leaves what comes next on the icon, and never
 	expect(action.setBadgeText).toHaveBeenLastCalledWith({ text: '4' });
 	expect(action.setPopup).toHaveBeenLastCalledWith({ popup: 'prompt.html?popup' });
 	expect(site.got).toEqual([]);
+});
+
+/** Three times no, so the site has to wait. */
+const tellNo = async (): Promise<void> => {
+	for (const id of ['1', '2', '3']) { const site = page(); mod.pagePort(site.port); site.say({ id, method: 'getPublicKey' }); await wait(); prompt(created).close(); await wait(); }
+};
+
+test('a press on the page after the last no asks again, and one from before does not', async () => {
+	const before = Date.now();
+	await tellNo();
+	const site = page(); mod.pagePort(site.port);
+	site.say({ id: '4', method: 'getPublicKey', pressed: before });
+	await wait();
+	expect(site.got).toMatchObject([{ id: '4', error: expect.any(String) }]);
+	site.say({ id: '5', method: 'getPublicKey', pressed: Date.now() + 60000 });
+	await wait();
+	expect(site.got).toHaveLength(2);
+	const opened = created;
+	site.say({ id: '6', method: 'getPublicKey', pressed: Date.now() });
+	await wait();
+	expect(created).toBe(opened + 1);
+	expect(site.got).toHaveLength(2);
+	// A no again is a no, until the next press.
+	const pressed = Date.now(); await wait();
+	prompt(created).close(); await wait();
+	site.say({ id: '7', method: 'getPublicKey', pressed }); await wait();
+	expect(site.got).toHaveLength(4);
+});
+
+test('what is refused without asking is counted for its site, and it can be let ask again', async () => {
+	const sites = await import('../src/background/sites');
+	await tellNo();
+	const site = page(); mod.pagePort(site.port);
+	for (const id of ['4', '5']) { site.say({ id, method: 'signEvent', params: [{ kind: 7, content: '+', tags: [] }] }); await wait(); }
+	site.say({ id: '6', method: 'signEvent', params: ['nothing'] }); await wait();
+	const view = await sites.view('https://a.example');
+	expect(view.paused).toBe(true);
+	expect(view.silent).toMatchObject([{ why: 'invalid', what: '', times: 1 }, { why: 'paused', what: 'sign', kind: 7, times: 2 }]);
+	expect((await sites.all()).find(row => row.origin == 'https://a.example')?.paused).toBe(true);
+	await sites.wake('https://a.example');
+	const opened = created;
+	site.say({ id: '7', method: 'getPublicKey' }); await wait();
+	expect(created).toBe(opened + 1);
+	await sites.forget('https://a.example');
+	expect((await sites.view('https://a.example')).silent).toEqual([]);
+});
+
+test('a private window leaves nothing of what was refused', async () => {
+	const sites = await import('../src/background/sites');
+	await tellNo();
+	const site = page('https://a.example', true); mod.pagePort(site.port);
+	site.say({ id: '4', method: 'getPublicKey' }); await wait();
+	expect((await sites.view('https://a.example')).silent).toEqual([]);
 });

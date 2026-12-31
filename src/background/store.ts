@@ -43,8 +43,8 @@ const changeAll = (next: (all: Pick<Stored, 'keys' | 'active' | 'grants' | 'site
 };
 
 /** Kept in memory while the browser is open. The background can be stopped at any moment and forgets its variables. */
-const recall = async <T>(name: 'plan' | 'refused' | 'sent'): Promise<T | undefined> => (await api.storage.session.get(name))[name] as T | undefined;
-const note = (name: 'plan' | 'refused' | 'sent', value: unknown): Promise<void> => api.storage.session.set({ [name]: value });
+const recall = async <T>(name: 'plan' | 'refused' | 'sent' | 'silent'): Promise<T | undefined> => (await api.storage.session.get(name))[name] as T | undefined;
+const note = (name: 'plan' | 'refused' | 'sent' | 'silent', value: unknown): Promise<void> => api.storage.session.set({ [name]: value });
 
 const saveSettings = async ({ lockMinutes, relays, ask, history, language }: Record<string, unknown>): Promise<Settings> => {
 	if (!LOCK_MINUTES.includes(lockMinutes as number)) throw new Error(t('error.time'));

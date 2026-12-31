@@ -6,6 +6,7 @@ import { revoke } from './grants';
 import * as identity from './identity';
 import { dropKey, forgetRelays, refresh } from './requests';
 import { loadLanguage, read, saveSettings } from './store';
+import { forgetSilent } from './silent';
 import * as sites from './sites';
 import * as vault from './vault';
 
@@ -22,7 +23,7 @@ const HANDLERS: Record<string, Handler> = {
 	lock: vault.lock,
 	// For whoever forgot the password, so they work while it is locked.
 	'key.sealed': ({ pubkey }) => vault.sealedCopy(pubkey),
-	erase: async ({ sure }) => { const keys = await read('keys'); await vault.erase(sure); for (const key of keys) await dropKey(key.pubkey); },
+	erase: async ({ sure }) => { const keys = await read('keys'); await vault.erase(sure); await forgetSilent(); for (const key of keys) await dropKey(key.pubkey); },
 	'key.create': ({ name, password }) => vault.create(name, password),
 	'key.import': ({ text, copyPassword, name, password }) => vault.importKey(text, copyPassword, name, password),
 	'key.rename': needsOpen(({ pubkey, name }) => vault.rename(pubkey, name)),
@@ -34,10 +35,11 @@ const HANDLERS: Record<string, Handler> = {
 	'key.saved': needsOpen(({ pubkey }) => vault.markSaved(pubkey)),
 	site: needsOpen(async ({ origin }) => { const view = await sites.view(origin); refreshFace(view.pubkey); return view; }),
 	'site.key': needsOpen(({ origin, pubkey }) => sites.choose(origin, pubkey)),
+	'site.wake': needsOpen(({ origin }) => sites.wake(origin)),
 	'site.forget': needsOpen(({ origin }) => sites.forget(origin)),
 	sites: needsOpen(sites.all),
 	'sites.revoke': needsOpen(({ origin, pubkey, what }) => revoke(origin, pubkey, what)),
-	settings: needsOpen(saveSettings),
+	settings: needsOpen(async input => { const saved = await saveSettings(input); if (!saved.history) await forgetSilent(); return saved; }),
 	identity: needsOpen(identity.load),
 	address: needsOpen(async ({ address }) => identity.addressOf(String(address ?? ''))),
 	review: needsOpen(input => identity.review(input.what == 'servers' ? 'servers' : 'relays', input)),

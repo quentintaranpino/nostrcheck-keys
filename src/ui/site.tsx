@@ -1,8 +1,8 @@
 /** One site and what it can do, what was signed there, and the list of all of them. */
 import { useEffect, useState } from 'preact/hooks';
 import { hasText, locale, t } from '../shared/i18n';
-import { DAYS, summary, titleOf } from '../shared/log';
-import type { AppState, Grant, SignedEntry, SiteRow, SiteView } from '../shared/types';
+import { DAYS, nounOf, summary, titleOf } from '../shared/log';
+import type { AppState, Grant, LogEntry, SignedEntry, Silent, SiteRow, SiteView } from '../shared/types';
 import { Avatar, Back, Band, Field, Icon, Problem, SiteMark, api, call, hostOf, useTask } from './parts';
 
 const canOf = (what: string): string => {
@@ -12,7 +12,10 @@ const canOf = (what: string): string => {
 };
 
 /** In the list: the one thing it does without asking, how many, or that it has done nothing yet. */
-const doesOf = ({ free, sees, last }: SiteRow): string => free.length == 1 ? free[0] == 'all' ? t('sites.usual') : canOf(free[0]) : free.length ? t('sites.free', { n: free.length }) : t(sees ? 'sites.sees' : last ? 'sites.asks' : 'sites.unused');
+const doesOf = ({ free, sees, last, paused }: SiteRow): string => paused ? t('sites.paused') : free.length == 1 ? free[0] == 'all' ? t('sites.usual') : canOf(free[0]) : free.length ? t('sites.free', { n: free.length }) : t(sees ? 'sites.sees' : last ? 'sites.asks' : 'sites.unused');
+
+/** "Note, 3 times", or only why when what it asked for made no sense. */
+const silentOf = ({ what, kind, times }: Silent): string => { const name = what ? nounOf({ what, kind } as LogEntry) : t('silent.what'); return times > 1 ? t('log.times', { what: name, n: times }) : name; };
 
 const dayOf = (date: Date): string => date.toDateString();
 const untilOf = (seconds: number): string => {
@@ -84,6 +87,7 @@ const SitePage = ({ origin, state, tab, icon, back }: { origin: string; state: A
 		</Band>
 		<main class="body">
 			<Problem text={error} />
+			{view.paused && <div class="note" role="status"><p>{t('site.paused')}</p><button type="button" class="btn sm" disabled={busy} onClick={() => run(async () => { await call('site.wake', { origin }); await load(); })}>{t('site.paused.do')}</button></div>}
 			{changed && tab != undefined && <div class="note" role="status"><p>{t('site.reload')}</p><button type="button" class="btn sm" onClick={() => { api.tabs.reload(tab); setChanged(false); }}>{t('site.reload.do')}</button></div>}
 			<section>
 				<h2 class="small">{t('site.can')}</h2>
@@ -96,7 +100,15 @@ const SitePage = ({ origin, state, tab, icon, back }: { origin: string; state: A
 				</ul>
 			</section>
 			{(state.settings.history || view.signed.length > 0) && <div class="row lined"><div class="grow"><span>{t('site.today')}</span><span class="hint">{summary(today) || t('site.today.none')}</span></div>{view.signed.length > 0 && <button type="button" class="btn sm" onClick={() => setPage('signed')}>{t('site.see')}</button>}</div>}
-			{(view.grants.length > 0 || view.chosen || view.signed.length > 0) && <div class="row lined"><span class="grow hint">{t('site.forget.hint')}</span><button type="button" class="btn sm risky" disabled={busy} onClick={() => run(async () => { await call('site.forget', { origin }); if (back) back(); else await load(); })}>{t('site.forget')}</button></div>}
+			{view.silent.length > 0 && <section>
+				<h2 class="small">{t('silent.title')}</h2>
+				<ul>{view.silent.map(entry => <li class="row" key={`${entry.why} ${entry.what} ${entry.kind}`}>
+					<div class="grow"><span>{silentOf(entry)}</span><span class="hint">{t(`silent.${entry.why}`)}</span></div>
+					<time class="hint" dateTime={new Date(entry.at * 1000).toISOString()}>{new Date(entry.at * 1000).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}</time>
+				</li>)}</ul>
+				<p class="hint">{t('silent.hint')}</p>
+			</section>}
+			{(view.grants.length > 0 || view.chosen || view.signed.length > 0 || view.silent.length > 0) && <div class="row lined"><span class="grow hint">{t('site.forget.hint')}</span><button type="button" class="btn sm risky" disabled={busy} onClick={() => run(async () => { await call('site.forget', { origin }); if (back) back(); else await load(); })}>{t('site.forget')}</button></div>}
 		</main>
 	</>;
 };

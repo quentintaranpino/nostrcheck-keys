@@ -3,6 +3,7 @@ import { t } from '../shared/i18n';
 import type { SiteRow, SiteView } from '../shared/types';
 import { list, revoke } from './grants';
 import { forgetOrigin, history } from './history';
+import { forgetSilent, isPaused, resume, silentOf, silentSites } from './silent';
 import { change, read } from './store';
 import { find } from './vault';
 
@@ -28,8 +29,11 @@ const view = async (input: unknown): Promise<SiteView> => {
 	const grants = (await list()).filter(grant => grant.origin == origin);
 	const signed = await history(origin);
 	const knows = grants.some(grant => grant.pubkey == pubkey) || signed.some(entry => entry.pubkey == pubkey && entry.how != 'no');
-	return { origin, pubkey, chosen: !!(await read('sites'))[origin], knows, grants, signed };
+	return { origin, pubkey, chosen: !!(await read('sites'))[origin], knows, grants, signed, paused: await isPaused(origin), silent: await silentOf(origin) };
 };
+
+/** It can ask again without waiting. */
+const wake = (input: unknown): Promise<void> => resume(originOf(input));
 
 const choose = async (input: unknown, pubkey: unknown): Promise<void> => {
 	const origin = originOf(input);
@@ -45,8 +49,8 @@ const weightOf = ({ free, sees }: SiteRow): number => (free.includes('all') ? 10
 /** First the ones that can do more, and of those the ones used more. */
 const all = async (): Promise<SiteRow[]> => {
 	const grants = await list(), sites = await read('sites'), signed = await history();
-	const origins = [...new Set([...grants.map(grant => grant.origin), ...Object.keys(sites), ...signed.map(entry => entry.origin)])].sort();
-	const rows = await Promise.all(origins.map(async origin => ({ origin, pubkey: await keyFor(origin), free: grants.filter(grant => grant.origin == origin && grant.what != 'key').map(grant => grant.what), sees: grants.some(grant => grant.origin == origin && grant.what == 'key'), last: signed.find(entry => entry.origin == origin)?.at || 0, uses: signed.reduce((sum, entry) => sum + (entry.origin == origin && entry.how != 'no' ? entry.times : 0), 0) })));
+	const origins = [...new Set([...grants.map(grant => grant.origin), ...Object.keys(sites), ...signed.map(entry => entry.origin), ...await silentSites()])].sort();
+	const rows = await Promise.all(origins.map(async origin => ({ origin, pubkey: await keyFor(origin), free: grants.filter(grant => grant.origin == origin && grant.what != 'key').map(grant => grant.what), sees: grants.some(grant => grant.origin == origin && grant.what == 'key'), last: signed.find(entry => entry.origin == origin)?.at || 0, uses: signed.reduce((sum, entry) => sum + (entry.origin == origin && entry.how != 'no' ? entry.times : 0), 0), paused: await isPaused(origin) })));
 	return rows.sort((a, b) => weightOf(b) - weightOf(a) || b.uses - a.uses || b.last - a.last);
 };
 
@@ -55,6 +59,7 @@ const forget = async (input: unknown): Promise<void> => {
 	await revoke(origin);
 	await change('sites', sites => without(sites, origin));
 	await forgetOrigin(origin);
+	await forgetSilent(origin);
 };
 
-export { all, choose, forget, keyFor, view };
+export { all, choose, forget, keyFor, view, wake };

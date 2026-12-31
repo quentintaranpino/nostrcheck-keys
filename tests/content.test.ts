@@ -71,3 +71,19 @@ test('the one put in an open page says that it is there, and stays', async () =>
 	fire('message', { type: 'nostrcheck-keys-ask', id: '1', method: 'getPublicKey' });
 	expect(post).toHaveBeenCalled();
 });
+
+test('only a press of the person counts, and the page can not say it', async () => {
+	const postMessage = vi.fn();
+	vi.stubGlobal('chrome', { runtime: { connect: () => ({ postMessage, disconnect: vi.fn(), onMessage: { addListener: () => undefined }, onDisconnect: { addListener: () => undefined } }) } });
+	const listeners: Record<string, Listener> = {};
+	const { page, fire } = openPage();
+	const add = page.addEventListener;
+	page.addEventListener = (name, tell) => { listeners[name] = tell; add(name, tell); };
+	await run('bridge');
+	listeners.pointerdown({ isTrusted: false });
+	fire('message', { type: 'nostrcheck-keys-ask', id: '1', method: 'getPublicKey', pressed: 5 });
+	expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ pressed: 0 }));
+	listeners.pointerdown({ isTrusted: true });
+	fire('message', { type: 'nostrcheck-keys-ask', id: '2', method: 'getPublicKey' });
+	expect(postMessage.mock.lastCall![0].pressed).toBeGreaterThan(0);
+});

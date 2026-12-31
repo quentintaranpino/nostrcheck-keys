@@ -113,6 +113,17 @@ const words = {
 	'sites.asks': 'Asks every time',
 
 	// What was signed
+	'sites.paused': 'Can\'t ask for a minute',
+	'site.paused': 'It can\'t ask for a minute, because you said no several times. If you press something on the site, it asks again.',
+	'site.paused.do': 'Let it ask',
+	'silent.title': 'Refused without asking you',
+	'silent.hint': 'Kept only until you close the browser.',
+	'silent.what': 'Something unknown',
+	'silent.paused': 'You had said no several times',
+	'silent.late': 'Nobody answered in time',
+	'silent.many': 'Too many at once',
+	'silent.invalid': 'What it asked for is not valid',
+	'silent.failed': 'It could not be done',
 	'log.title': 'Signed here',
 	'log.as': '{host}, as {name}',
 	'log.hint': 'Kept encrypted in this browser for {n} days. Of private messages only how many is kept.',

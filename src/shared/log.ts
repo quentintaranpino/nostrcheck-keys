@@ -24,10 +24,14 @@ const textOf = (call: Call): string => {
 	return '';
 };
 
-const entryOf = (origin: string, call: Call, how: LogEntry['how'], compare: Compare | null, at: number): LogEntry => ({
-	at, origin, how, times: 1,
+const whatOf = (call: Call): Pick<LogEntry, 'what' | 'kind'> => ({
 	what: call.method == 'signEvent' ? 'sign' : call.method.endsWith('.encrypt') ? 'encrypt' : call.method.endsWith('.decrypt') ? 'decrypt' : 'key',
 	kind: call.method == 'signEvent' ? call.event.kind : -1,
+});
+
+const entryOf = (origin: string, call: Call, how: LogEntry['how'], compare: Compare | null, at: number): LogEntry => ({
+	at, origin, how, times: 1,
+	...whatOf(call),
 	text: textOf(call),
 	...(compare?.state == 'ready' ? { diff: [compare.diff.removed, compare.diff.added, compare.diff.changed] as [number, number, number] } : {}),
 });
@@ -73,4 +77,4 @@ const summary = (entries: LogEntry[]): string => {
 	return [...all.slice(0, 3).map(([key, n]) => t(key, { n })), rest && t('log.rest', { n: rest })].filter(Boolean).join(', ');
 };
 
-export { DAYS, addEntry, entryOf, recent, summary, titleOf };
+export { DAYS, addEntry, entryOf, nounOf, recent, summary, titleOf, whatOf };

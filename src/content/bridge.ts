@@ -8,6 +8,9 @@
 
 	let port: chrome.runtime.Port | null = null;
 	const waiting = new Map<string, { method: unknown; params: unknown; again?: boolean }>();
+	// When the person last pressed something here. The page can't pretend it, and it is put before any of its own.
+	let pressed = 0;
+	for (const name of ['pointerdown', 'keydown']) window.addEventListener(name, event => { if (event.isTrusted) pressed = Date.now(); }, true);
 	const reply = (id: string, body: object): void => {
 		waiting.delete(id);
 		window.postMessage({ ...body, type: REPLY, id }, window.location.origin);
@@ -27,7 +30,7 @@
 	const send = (id: string, { method, params }: { method: unknown; params: unknown }): void => {
 		try {
 			port ??= connect();
-			port.postMessage({ id, method, params });
+			port.postMessage({ id, method, params, pressed });
 		} catch {
 			port = null;
 			reply(id, { error: 'nostrcheck keys was updated. Reload the page' });

@@ -19,7 +19,7 @@ const manifest = (target, version) => ({
 		extension_pages: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src https: wss: ws://localhost:* ws://127.0.0.1:*; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'",
 	},
 	...(target == 'firefox'
-		? { browser_specific_settings: { gecko: { id: 'keys@nostrcheck-keys', strict_min_version: '140.0', data_collection_permissions: { required: ['personallyIdentifyingInfo'] } } } }
+		? { browser_specific_settings: { gecko: { id: 'keys@nostrcheck-keys', strict_min_version: '140.0', data_collection_permissions: { required: ['personallyIdentifyingInfo'] } }, gecko_android: { strict_min_version: '142.0' } } }
 		: { minimum_chrome_version: '116' }),
 });
 

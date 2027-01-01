@@ -22,6 +22,8 @@ body.popup #app { min-height: 540px; max-height: 600px; }
 body.prompt { min-width: 260px; }
 body.prompt #app { height: 100vh; height: 100dvh; }
 body.inside #app { height: 580px; }
+body.phone { width: auto; }
+body.phone #app { height: 100vh; height: 100dvh; min-height: 0; max-height: none; }
 
 h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 ul, ol { list-style: none; }

@@ -287,3 +287,27 @@ test('a private window leaves nothing of what was refused', async () => {
 	site.say({ id: '4', method: 'getPublicKey' }); await wait();
 	expect((await sites.view('https://a.example')).silent).toEqual([]);
 });
+
+test('with no windows, as in a phone, it asks in a tab and goes back to the page', async () => {
+	const { windows } = chrome;
+	const tabs = { create: vi.fn(async () => ({ id: 7 })), update: vi.fn(async () => undefined), remove: vi.fn(async () => undefined) };
+	Object.assign(chrome, { windows: undefined, tabs });
+	try {
+		const site = openPort({ id: 'own-id', origin: 'https://a.example', url: 'https://a.example', frameId: 0, tab: { id: 3 } }); mod.pagePort(site.port);
+		site.say({ id: '1', method: 'getPublicKey' });
+		await wait();
+		expect(tabs.create).toHaveBeenCalledWith({ url: 'chrome-extension://own-id/prompt.html', active: true });
+		const tab = openPort({ tab: { id: 7 } }); mod.promptPort(tab.port);
+		await wait();
+		tab.say({ id: shown(tab)!.id, answer: 'allow', seconds: 0 });
+		await wait(50);
+		expect(site.got).toMatchObject([{ id: '1', result: expect.any(String) }]);
+		expect(tabs.update).toHaveBeenCalledWith(3, { active: true });
+		expect(tabs.remove).toHaveBeenCalledWith(7);
+		site.say({ id: '2', method: 'getPublicKey' });
+		await wait();
+		mod.windowClosed(7);
+		await wait();
+		expect(site.got[1]).toMatchObject({ id: '2', error: expect.stringContaining('rejected') });
+	} finally { Object.assign(chrome, { windows, tabs: undefined }); }
+});

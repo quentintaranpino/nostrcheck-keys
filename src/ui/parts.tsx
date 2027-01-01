@@ -59,6 +59,8 @@ const Rich = ({ k, ...values }: { k: Key } & Record<string, ComponentChildren>) 
  * would be under the edge. Once its size settles, the page takes what there is.
  */
 const fitPopup = (): void => {
+	// On a phone it has the whole screen.
+	if (!api.windows) { document.body.classList.add('phone'); return; }
 	const app = document.getElementById('app')!;
 	let timer = 0;
 	const fit = (): void => {

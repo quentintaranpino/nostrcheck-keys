@@ -2,6 +2,7 @@ import { isOwnPage } from '../shared/validate';
 import { t } from '../shared/i18n';
 import { api } from './api';
 import { internal } from './internal';
+import { hasWindows } from './place';
 import { ownPopup, pagePort, promptPort, windowClosed, windowMoved } from './requests';
 import { ALARM, isLocked, lock, onLock, session } from './vault';
 
@@ -42,12 +43,13 @@ api.runtime.onInstalled?.addListener(async ({ reason }) => {
 api.alarms.onAlarm.addListener(alarm => { if (alarm.name == ALARM) session(); });
 
 // Some browsers go on in the background after the last window closes.
-api.windows.onRemoved.addListener(async id => {
+api.windows?.onRemoved.addListener(async id => {
 	windowClosed(id);
 	if (!(await api.windows.getAll()).length && !await isLocked()) await lock();
 });
 
 // Not in Firefox.
-api.windows.onBoundsChanged?.addListener(windowMoved);
+api.windows?.onBoundsChanged?.addListener(windowMoved);
+if (!hasWindows()) api.tabs.onRemoved.addListener(windowClosed);
 
 onLock.add(() => { api.runtime.sendMessage({ event: 'locked' }).catch(() => undefined); });

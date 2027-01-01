@@ -10,7 +10,7 @@ import type { Call, Compare, PromptView } from '../shared/types';
 import { checkCall, isObject, siteOrigin } from '../shared/validate';
 import { api, now } from './api';
 import { allow, canRemember, isAllowed, isSecure, isUsual } from './grants';
-import { openAt, remember } from './place';
+import { closeAt, comeBack, hasWindows, openAt, placeOf, remember } from './place';
 import { record } from './history';
 import { nameOf, readLatest, readNames } from './relays';
 import { choose, keyFor } from './sites';
@@ -35,6 +35,7 @@ const REJECTED = 'The user rejected the request';
 const queue: Pending[] = [];
 let prompt: chrome.runtime.Port | null = null;
 let windowId: number | null = null;
+let askedFrom: number | undefined;
 let opening = false;
 let inPopup = false;
 let left: ReturnType<typeof setTimeout> | undefined;
@@ -172,9 +173,7 @@ const closePrompt = async (): Promise<void> => {
 	ownPopup();
 	if (id == null) { open?.disconnect(); return; }
 	closing.add(id);
-	// Firefox doesn't tell when a window moves, so its place is also read here.
-	await api.windows.get(id).then(remember).catch(() => undefined);
-	await api.windows.remove(id).catch(() => undefined);
+	await closeAt(id, askedFrom);
 	setTimeout(() => closing.delete(id), 10000);
 };
 
@@ -188,7 +187,7 @@ const takeOver = async (): Promise<boolean> => {
 
 /** Shows the request in the popup of the toolbar. Not every browser lets it, and never with its window behind another. */
 const openInside = async (where?: number): Promise<boolean> => {
-	if ((await read('settings')).ask == 'window' || !api.action?.openPopup) return false;
+	if ((await read('settings')).ask == 'window' || !api.action?.openPopup || !hasWindows()) return false;
 	await setPopup('prompt.html?popup');
 	const shown = new Promise<boolean>(resolve => { arrived = () => resolve(true); setTimeout(() => resolve(false), APPEAR); });
 	const show = (): Promise<void> => api.action.openPopup(where == undefined ? undefined : { windowId: where });
@@ -208,8 +207,10 @@ const openInside = async (where?: number): Promise<boolean> => {
 };
 
 const openPrompt = async (where?: number): Promise<void> => {
-	if (opening || windowId != null || prompt) return;
+	if (windowId != null) { await comeBack(windowId); return; }
+	if (opening || prompt) return;
 	opening = true;
+	askedFrom = queue[0]?.port.sender?.tab?.id;
 	try {
 		if (!await openInside(where) && queue.length && !prompt) windowId = await openAt(api.runtime.getURL('prompt.html'));
 	} catch {
@@ -342,7 +343,7 @@ const windowClosed = (id: number): void => {
 
 /** The signing window. Its messages also keep the background awake while someone decides. */
 const promptPort = (port: chrome.runtime.Port): void => {
-	const own = port.sender?.tab?.windowId;
+	const own = placeOf(port.sender?.tab);
 	if (own != undefined && closing.has(own)) { port.disconnect(); return; }
 	prompt?.disconnect();
 	prompt = port;

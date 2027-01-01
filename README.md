@@ -9,8 +9,6 @@ Nostr keys and identity, in your browser. This extension keeps your Nostr keys e
   <img src="docs/images/extension-light.png" alt="Three windows of the extension. A warning before a list of people is emptied, a sign in with what to do next time, and the profile of the key.">
 </picture>
 
-**This is an early version and nobody outside the project has reviewed it. Use a test key.**
-
 ## What it does
 
 - Signs for any site that uses NIP-07, with NIP-44 and NIP-04 encryption.

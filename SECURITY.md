@@ -4,4 +4,4 @@ If you find a security problem, please tell us in private and not in an issue. U
 
 Say which version and browser you use and how to reproduce it. Never send a private key, not even to show the problem. We will answer you there.
 
-This is an early version without an outside review. Only the latest version gets fixes.
+It has no outside review yet. Only the latest version gets fixes.
